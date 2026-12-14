@@ -11,7 +11,9 @@ const minItemHeight = 20.0;
 const maxItemHeight = 150.0;
 const scrollDuration = Duration(seconds: 2);
 
-const randomMax = 1 << 32;
+// 2^32 as a literal: on the web `1 << 32` evaluates to 0, which
+// [Random.nextInt] rejects.
+const randomMax = 0x100000000;
 
 void main() {
   runApp(ScrollablePositionedListExample());
@@ -241,17 +243,10 @@ class _ScrollablePositionedListPageState
       );
 
   Widget scrollOffsetButton(int value) => TextButton(
-        key: ValueKey<String>('Scroll$value'),
+        key: ValueKey<String>('ScrollBy$value'),
         onPressed: () => scrollBy(value.toDouble()),
         child: Text('$value'),
         style: _scrollButtonStyle(horizonalPadding: 10),
-      );
-
-  Widget scrollPixelButton(int value) => TextButton(
-        key: ValueKey<String>('Scroll$value'),
-        onPressed: () => scrollTo(value),
-        child: Text('$value'),
-        style: _scrollButtonStyle(horizonalPadding: 20),
       );
 
   Widget jumpButton(int value) => TextButton(
