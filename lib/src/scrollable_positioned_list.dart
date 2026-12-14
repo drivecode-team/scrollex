@@ -113,6 +113,9 @@ class ScrollablePositionedList extends StatefulWidget {
   final ScrollOffsetNotifier? scrollOffsetNotifier;
 
   /// Index of an item to initially align within the viewport.
+  ///
+  /// An index outside the list is clamped to the nearest item: below 0 to the
+  /// first item, past the end to the last one. On an empty list it is 0.
   final int initialScrollIndex;
 
   /// Determines where the leading edge of the item at [initialScrollIndex]
@@ -214,6 +217,10 @@ class ItemScrollController {
   /// * 0 aligns the left edge of the item with the left edge of the view
   /// * 1 aligns the left edge of the item with the right edge of the view.
   /// * 0.5 aligns the left edge of the item with the center of the view.
+  ///
+  /// An [index] outside the list is clamped to the nearest item: below 0 to
+  /// the first item, past the end to the last one. On an empty list the target
+  /// is 0.
   void jumpTo({required int index, double alignment = 0}) {
     _scrollableListState!._jumpTo(index: index, alignment: alignment);
   }
@@ -221,6 +228,10 @@ class ItemScrollController {
   /// Animate the list over [duration] using the given [curve] such that the
   /// item at [index] ends up with its leading edge at the given [alignment].
   /// See [jumpTo] for an explanation of alignment.
+  ///
+  /// An [index] outside the list is clamped to the nearest item: below 0 to
+  /// the first item, past the end to the last one. On an empty list the target
+  /// is 0.
   ///
   /// The [duration] must be greater than 0; otherwise, use [jumpTo].
   ///
@@ -342,12 +353,10 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   void initState() {
     super.initState();
     ItemPosition? initialPosition = PageStorage.of(context).readState(context);
-    primary.target = initialPosition?.index ?? widget.initialScrollIndex;
+    primary.target =
+        _clampIndex(initialPosition?.index ?? widget.initialScrollIndex);
     primary.alignment =
         initialPosition?.itemLeadingEdge ?? widget.initialAlignment;
-    if (widget.itemCount > 0 && primary.target > widget.itemCount - 1) {
-      primary.target = widget.itemCount - 1;
-    }
     widget.itemScrollController?._attach(this);
     widget.scrollOffsetController?._attach(this);
     primary.itemPositionsNotifier.itemPositions.addListener(_updatePositions);
@@ -398,23 +407,8 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       widget.itemScrollController?._attach(this);
     }
 
-    if (widget.itemCount == 0) {
-      setState(() {
-        primary.target = 0;
-        secondary.target = 0;
-      });
-    } else {
-      if (primary.target > widget.itemCount - 1) {
-        setState(() {
-          primary.target = widget.itemCount - 1;
-        });
-      }
-      if (secondary.target > widget.itemCount - 1) {
-        setState(() {
-          secondary.target = widget.itemCount - 1;
-        });
-      }
-    }
+    primary.target = _clampIndex(primary.target);
+    secondary.target = _clampIndex(secondary.target);
   }
 
   @override
@@ -500,11 +494,12 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         widget.minCacheExtent ?? 0,
       );
 
+  int _clampIndex(int index) =>
+      widget.itemCount == 0 ? 0 : index.clamp(0, widget.itemCount - 1);
+
   void _jumpTo({required int index, required double alignment}) {
     _stopScroll(canceled: true);
-    if (index > widget.itemCount - 1) {
-      index = widget.itemCount - 1;
-    }
+    index = _clampIndex(index);
     setState(() {
       primary.scrollController.jumpTo(0);
       primary.target = index;
@@ -519,9 +514,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
-    if (index > widget.itemCount - 1) {
-      index = widget.itemCount - 1;
-    }
+    index = _clampIndex(index);
     if (_isTransitioning) {
       final scrollCompleter = Completer<void>();
       _stopScroll(canceled: true);

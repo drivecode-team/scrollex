@@ -1,5 +1,8 @@
 ## Unreleased
 
+### Fixed
+- Out-of-range indexes in `jumpTo`, `scrollTo` and `initialScrollIndex` are clamped to the list bounds instead of building negative indexes or failing an assertion ([google/flutter.widgets#287](https://github.com/google/flutter.widgets/issues/287), [#504](https://github.com/google/flutter.widgets/issues/504), [#112](https://github.com/google/flutter.widgets/issues/112), [#121](https://github.com/google/flutter.widgets/issues/121)).
+
 # 0.3.8+1
 * Migrate tests off deprecated APIs.
 * Bump min Flutter version to 3.1.0.
