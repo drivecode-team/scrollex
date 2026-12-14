@@ -42,12 +42,12 @@ class ItemPosition {
   final double itemTrailingEdge;
 
   @override
-  bool operator ==(dynamic other) {
+  bool operator ==(Object other) {
     if (other.runtimeType != runtimeType) return false;
-    final ItemPosition otherPosition = other;
-    return otherPosition.index == index &&
-        otherPosition.itemLeadingEdge == itemLeadingEdge &&
-        otherPosition.itemTrailingEdge == itemTrailingEdge;
+    return other is ItemPosition &&
+        other.index == index &&
+        other.itemLeadingEdge == itemLeadingEdge &&
+        other.itemTrailingEdge == itemTrailingEdge;
   }
 
   @override

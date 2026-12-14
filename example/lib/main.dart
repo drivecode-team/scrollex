@@ -80,8 +80,10 @@ class _ScrollablePositionedListPageState
         (int _) =>
             heightGenerator.nextDouble() * (maxItemHeight - minItemHeight) +
             minItemHeight);
-    itemColors = List<Color>.generate(numberOfItems,
-        (int _) => Color(colorGenerator.nextInt(randomMax)).withOpacity(1));
+    itemColors = List<Color>.generate(
+        numberOfItems,
+        (int _) =>
+            Color(colorGenerator.nextInt(randomMax)).withValues(alpha: 1));
   }
 
   @override
@@ -120,7 +122,7 @@ class _ScrollablePositionedListPageState
             width: 200,
             child: SliderTheme(
               data: SliderThemeData(
-                showValueIndicator: ShowValueIndicator.always,
+                showValueIndicator: ShowValueIndicator.onlyForContinuous,
               ),
               child: Slider(
                 value: alignment,
@@ -224,10 +226,10 @@ class _ScrollablePositionedListPageState
 
   ButtonStyle _scrollButtonStyle({required double horizonalPadding}) =>
       ButtonStyle(
-        padding: MaterialStateProperty.all(
+        padding: WidgetStateProperty.all(
           EdgeInsets.symmetric(horizontal: horizonalPadding, vertical: 0),
         ),
-        minimumSize: MaterialStateProperty.all(Size.zero),
+        minimumSize: WidgetStateProperty.all(Size.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       );
 
