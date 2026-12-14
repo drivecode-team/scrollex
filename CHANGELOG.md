@@ -1,5 +1,8 @@
 ## Unreleased
 
+### Changed
+- `ScrollOffsetListener.changes` is now a broadcast stream: several listeners can subscribe, and deltas emitted with no listener are no longer buffered.
+
 ### Fixed
 - Out-of-range indexes in `jumpTo`, `scrollTo` and `initialScrollIndex` are clamped to the list bounds instead of building negative indexes or failing an assertion ([google/flutter.widgets#287](https://github.com/google/flutter.widgets/issues/287), [#504](https://github.com/google/flutter.widgets/issues/504), [#112](https://github.com/google/flutter.widgets/issues/112), [#121](https://github.com/google/flutter.widgets/issues/121)).
 - Works without a `PageStorage` ancestor, and ignores a value stored under the same key by another widget ([google/flutter.widgets#110](https://github.com/google/flutter.widgets/issues/110), [#514](https://github.com/google/flutter.widgets/issues/514)). Thanks to the fixes proposed in [#484](https://github.com/google/flutter.widgets/pull/484) (mx1up), [#476](https://github.com/google/flutter.widgets/pull/476) (kturney) and [#170](https://github.com/google/flutter.widgets/pull/170) (rignaneseleo).
