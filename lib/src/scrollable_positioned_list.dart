@@ -521,7 +521,6 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
-    index = _clampIndex(index);
     if (_isTransitioning) {
       final scrollCompleter = Completer<void>();
       _stopScroll(canceled: true);
@@ -561,6 +560,9 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
+    // Clamped here, not in _scrollTo: a start deferred to the next frame must
+    // use the item count of that frame.
+    index = _clampIndex(index);
     final direction = index > primary.target ? 1 : -1;
     final itemPosition = _primaryPositionOf(index);
     if (itemPosition != null) {

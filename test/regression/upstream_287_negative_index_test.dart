@@ -523,6 +523,62 @@ void main() {
       expect(find.byType(Text), findsNothing);
     });
 
+    testWidgets(
+        'a scrollTo queued during a cross-fade survives itemCount shrinking '
+        'in the same frame', (tester) async {
+      setView(tester);
+      final calls = _Calls();
+      final controller = ItemScrollController();
+      final positions = ItemPositionsListener.create();
+      var itemCount = 500;
+      late StateSetter setParentState;
+      await tester.pumpWidget(
+        host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              setParentState = setState;
+              return buildList(
+                calls,
+                itemCount: itemCount,
+                itemScrollController: controller,
+                itemPositionsListener: positions,
+              );
+            },
+          ),
+        ),
+      );
+
+      var completed = 0;
+      unawaited(
+        controller
+            .scrollTo(index: 300, duration: _scrollDuration)
+            .then((_) => completed++),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // The cross-fade is running, so this call waits for the next post-frame
+      // callback; the index it carries was valid for 500 items.
+      unawaited(
+        controller
+            .scrollTo(index: 450, duration: _scrollDuration)
+            .then((_) => completed++),
+      );
+      setParentState(() => itemCount = 50);
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      calls.expectInRange();
+      expect(completed, 2);
+      expect(find.text('Item 49'), findsOneWidget);
+      expect(
+        positions.itemPositions.value.map((position) => position.index),
+        contains(49),
+      );
+    }, variant: _bothPlatforms);
+
     testWidgets('scrollTo(3) and jumpTo(0) on an empty list complete',
         (tester) async {
       setView(tester);
