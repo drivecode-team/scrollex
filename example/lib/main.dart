@@ -19,7 +19,7 @@ void main() {
 
 // The root widget for the example app.
 class ScrollablePositionedListExample extends StatelessWidget {
-  const ScrollablePositionedListExample({Key? key}) : super(key: key);
+  const ScrollablePositionedListExample({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +43,10 @@ class ScrollablePositionedListExample extends StatelessWidget {
 /// will be vertically scrollable, and if the device is in landscape mode, the
 /// list will be horizontally scrollable.
 class ScrollablePositionedListPage extends StatefulWidget {
-  const ScrollablePositionedListPage({Key? key}) : super(key: key);
+  const ScrollablePositionedListPage({super.key});
 
   @override
-  _ScrollablePositionedListPageState createState() =>
+  State<ScrollablePositionedListPage> createState() =>
       _ScrollablePositionedListPageState();
 }
 
