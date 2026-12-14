@@ -1,8 +1,16 @@
-name: scrollable_positioned_list
-version: 0.3.8+1
-description: >
-  A list with helper methods to programmatically scroll to an item.
-homepage: https://github.com/google/flutter.widgets/tree/master/packages/scrollable_positioned_list
+name: scrollex
+description: "Maintained successor of scrollable_positioned_list: a list that jumps and scrolls to any item by index and reports which items are visible. Same API, no dependencies."
+version: 1.0.0
+homepage: https://drivecode.ai
+repository: https://github.com/drivecode-team/scrollex
+issue_tracker: https://github.com/drivecode-team/scrollex/issues
+
+topics:
+  - list
+  - listview
+  - scroll
+  - scrolling
+  - widget
 
 environment:
   sdk: '>=2.15.0 <4.0.0'

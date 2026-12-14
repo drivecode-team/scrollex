@@ -1,4 +1,4 @@
-name: scrollable_positioned_list_example
+name: scrollex_example
 
 publish_to: 'none'
 
@@ -9,7 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  scrollable_positioned_list:
+  scrollex:
     path: ../
 
 dev_dependencies:

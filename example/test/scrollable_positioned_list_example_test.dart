@@ -4,9 +4,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:scrollex/scrollable_positioned_list.dart';
 
-import 'package:scrollable_positioned_list_example/main.dart';
+import 'package:scrollex_example/main.dart';
 
 void main() {
   setUp(() {
