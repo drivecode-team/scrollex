@@ -5,7 +5,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import '../scrollable_positioned_list.dart';
@@ -533,6 +532,13 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     }
   }
 
+  ItemPosition? _primaryPositionOf(int index) {
+    for (final position in primary.itemPositionsNotifier.itemPositions.value) {
+      if (position.index == index) return position;
+    }
+    return null;
+  }
+
   Future<void> _startScroll({
     required int index,
     required double alignment,
@@ -541,9 +547,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     required List<double> opacityAnimationWeights,
   }) async {
     final direction = index > primary.target ? 1 : -1;
-    final itemPosition = primary.itemPositionsNotifier.itemPositions.value
-        .firstWhereOrNull(
-            (ItemPosition itemPosition) => itemPosition.index == index);
+    final itemPosition = _primaryPositionOf(index);
     if (itemPosition != null) {
       // Scroll directly.
       final localScrollAmount = itemPosition.itemLeadingEdge *
