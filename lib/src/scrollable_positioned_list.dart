@@ -103,6 +103,10 @@ class ScrollablePositionedList extends StatefulWidget {
   /// Notifier that reports the items laid out in the list after each frame.
   final ItemPositionsNotifier? itemPositionsNotifier;
 
+  /// Controller for scrolling the list by a number of pixels relative to its
+  /// current position.
+  ///
+  /// See [ScrollOffsetController], which is experimental.
   final ScrollOffsetController? scrollOffsetController;
 
   /// Notifier that reports the changes to the scroll offset.
@@ -132,7 +136,7 @@ class ScrollablePositionedList extends StatefulWidget {
   /// Whether the extent of the scroll view in the [scrollDirection] should be
   /// determined by the contents being viewed.
   ///
-  ///  Defaults to false.
+  /// Defaults to false.
   ///
   /// See [ScrollView.shrinkWrap].
   final bool shrinkWrap;
@@ -175,7 +179,7 @@ class ScrollablePositionedList extends StatefulWidget {
   /// the space available to the list.
   ///
   /// Note that the [ScrollablePositionedList] uses two lists to simulate long
-  /// scrolls, so using the [ScrollController.scrollTo] method may result
+  /// scrolls, so using the [ItemScrollController.scrollTo] method may result
   /// in builds of widgets that would otherwise already be built in the
   /// cache extent.
   final double? minCacheExtent;
@@ -187,7 +191,7 @@ class ScrollablePositionedList extends StatefulWidget {
 /// Controller to jump or scroll to a particular position in a
 /// [ScrollablePositionedList].
 class ItemScrollController {
-  /// Whether any ScrollablePositionedList objects are attached this object.
+  /// Whether any ScrollablePositionedList objects are attached to this object.
   ///
   /// If `false`, then [jumpTo] and [scrollTo] must not be called.
   bool get isAttached => _scrollableListState != null;
@@ -273,6 +277,22 @@ class ItemScrollController {
 /// This is an experimental API and is subject to change.
 /// Behavior may be ill-defined in some cases.  Please file bugs.
 class ScrollOffsetController {
+  /// Animates the list by [offset] logical pixels from its current scroll
+  /// position over [duration], using [curve].
+  ///
+  /// The [offset] is relative to the current position, not an absolute scroll
+  /// offset. Positive values scroll towards higher item indices and negative
+  /// values towards lower ones, also when [ScrollablePositionedList.reverse]
+  /// is true.
+  ///
+  /// The returned future completes when the animation ends, including when it
+  /// is interrupted, for example by the user touching the list. With clamping
+  /// physics the animation stops at the start or end of the list; with physics
+  /// that allow overscroll, such as [BouncingScrollPhysics], it can run past
+  /// the edge and then spring back. See [ScrollPosition.animateTo].
+  ///
+  /// Must only be called while this controller is attached, that is, passed as
+  /// [ScrollablePositionedList.scrollOffsetController] to a mounted list.
   Future<void> animateScroll(
       {required double offset,
       required Duration duration,

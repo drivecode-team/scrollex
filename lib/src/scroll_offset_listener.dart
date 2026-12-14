@@ -12,8 +12,11 @@ abstract class ScrollOffsetListener {
 
   /// Construct a ScrollOffsetListener.
   ///
-  /// Set [recordProgrammaticScrolls] to false to prevent reporting of
-  /// programmatic scrolls.
+  /// Set [recordProgrammaticScrolls] to false to skip the deltas of the
+  /// cross-fade that [ItemScrollController.scrollTo] runs to reach an item
+  /// that is not laid out. Deltas from an [ItemScrollController.scrollTo] to a
+  /// laid-out item and from [ScrollOffsetController.animateScroll] are still
+  /// reported.
   factory ScrollOffsetListener.create(
           {bool recordProgrammaticScrolls = true}) =>
       ScrollOffsetNotifier(
