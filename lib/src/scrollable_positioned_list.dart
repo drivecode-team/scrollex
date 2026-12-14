@@ -32,6 +32,11 @@ const int _screenScrollCount = 2;
 /// The [scrollOffsetListener] can be used to get updates about scroll position
 /// changes.
 ///
+/// When there is a [PageStorage] ancestor, the list saves its first visible
+/// item there and restores it when the list is created again, for example
+/// after switching back to a tab. Without one, the list works the same but
+/// always starts at [initialScrollIndex].
+///
 /// All other parameters are the same as specified in [ListView].
 class ScrollablePositionedList extends StatefulWidget {
   /// Create a [ScrollablePositionedList] whose items are provided by
@@ -352,7 +357,9 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   @override
   void initState() {
     super.initState();
-    ItemPosition? initialPosition = PageStorage.of(context).readState(context);
+    final storedPosition = PageStorage.maybeOf(context)?.readState(context);
+    final initialPosition =
+        storedPosition is ItemPosition ? storedPosition : null;
     primary.target =
         _clampIndex(initialPosition?.index ?? widget.initialScrollIndex);
     primary.alignment =
@@ -656,7 +663,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         .where((ItemPosition position) =>
             position.itemLeadingEdge < 1 && position.itemTrailingEdge > 0);
     if (itemPositions.isNotEmpty) {
-      PageStorage.of(context).writeState(
+      PageStorage.maybeOf(context)?.writeState(
           context,
           itemPositions.reduce((value, element) =>
               value.itemLeadingEdge < element.itemLeadingEdge
