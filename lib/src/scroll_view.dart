@@ -23,12 +23,13 @@ class UnboundedCustomScrollView extends CustomScrollView {
     bool shrinkWrap = false,
     super.center,
     double anchor = 0.0,
-    super.cacheExtent,
+    double? cacheExtent,
     super.slivers,
     super.semanticChildCount,
     super.dragStartBehavior,
   })  : _shrinkWrap = shrinkWrap,
         _anchor = anchor,
+        _cacheExtentPixels = cacheExtent,
         super(
           shrinkWrap: false,
         );
@@ -36,6 +37,11 @@ class UnboundedCustomScrollView extends CustomScrollView {
   // [CustomScrollView] enforces constraints on [CustomScrollView.anchor], so
   // we need our own version.
   final double _anchor;
+
+  // Difference from [CustomScrollView]: the cache extent is passed to our
+  // viewports directly instead of through [ScrollView.cacheExtent], whose
+  // replacement is newer than our minimum Flutter version.
+  final double? _cacheExtentPixels;
 
   @override
   double get anchor => _anchor;
@@ -54,7 +60,7 @@ class UnboundedCustomScrollView extends CustomScrollView {
         axisDirection: axisDirection,
         offset: offset,
         slivers: slivers,
-        cacheExtent: cacheExtent,
+        cacheExtentPixels: _cacheExtentPixels,
         center: center,
         anchor: anchor,
       );
@@ -63,7 +69,7 @@ class UnboundedCustomScrollView extends CustomScrollView {
       axisDirection: axisDirection,
       offset: offset,
       slivers: slivers,
-      cacheExtent: cacheExtent,
+      cacheExtentPixels: _cacheExtentPixels,
       center: center,
       anchor: anchor,
     );

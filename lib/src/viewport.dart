@@ -23,13 +23,19 @@ class UnboundedViewport extends Viewport {
     double anchor = 0.0,
     required super.offset,
     super.center,
-    super.cacheExtent,
+    double? cacheExtentPixels,
     super.slivers,
-  }) : _anchor = anchor;
+  })  : _anchor = anchor,
+        _cacheExtentPixels = cacheExtentPixels;
 
   // [Viewport] enforces constraints on [Viewport.anchor], so we need our own
   // version.
   final double _anchor;
+
+  // Difference from [Viewport]: the cache extent is kept here instead of in
+  // [Viewport.cacheExtent], whose replacement is newer than our minimum
+  // Flutter version.
+  final double? _cacheExtentPixels;
 
   @override
   double get anchor => _anchor;
@@ -42,8 +48,22 @@ class UnboundedViewport extends Viewport {
           Viewport.getDefaultCrossAxisDirection(context, axisDirection),
       anchor: anchor,
       offset: offset,
-      cacheExtent: cacheExtent,
+      cacheExtentPixels: _cacheExtentPixels,
     );
+  }
+
+  @override
+  void updateRenderObject(
+      BuildContext context, UnboundedRenderViewport renderObject) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.cacheExtentPixels = _cacheExtentPixels;
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(DoubleProperty('cacheExtentPixels', _cacheExtentPixels,
+        defaultValue: null));
   }
 }
 
@@ -64,23 +84,26 @@ class UnboundedRenderViewport extends RenderViewport {
     double anchor = 0.0,
     super.children,
     super.center,
-    super.cacheExtent,
-  }) : _anchor = anchor;
+    double? cacheExtentPixels,
+  })  : _anchor = anchor,
+        _cacheExtentPixels =
+            cacheExtentPixels ?? RenderAbstractViewport.defaultCacheExtent;
 
   static const int _maxLayoutCycles = 10;
 
   double _anchor;
+
+  // Difference from [RenderViewport]: the cache extent is kept here, always in
+  // pixels, instead of in [RenderViewportBase.cacheExtent], whose replacement
+  // is newer than our minimum Flutter version.
+  double _cacheExtentPixels;
 
   // Out-of-band data computed during layout.
   late double _minScrollExtent;
   late double _maxScrollExtent;
   bool _hasVisualOverflow = false;
 
-  /// This value is set during layout based on the [CacheExtentStyle].
-  ///
-  /// When the style is [CacheExtentStyle.viewport], it is the main axis extent
-  /// of the viewport multiplied by the requested cache extent, which is still
-  /// expressed in pixels.
+  // Set during layout from [cacheExtentPixels].
   double? _calculatedCacheExtent;
 
   @override
@@ -90,6 +113,17 @@ class UnboundedRenderViewport extends RenderViewport {
   set anchor(double value) {
     if (value == _anchor) return;
     _anchor = value;
+    markNeedsLayout();
+  }
+
+  /// The number of pixels to lay out before and after the visible area.
+  ///
+  /// Setting it to null uses [RenderAbstractViewport.defaultCacheExtent].
+  double get cacheExtentPixels => _cacheExtentPixels;
+  set cacheExtentPixels(double? value) {
+    final pixels = value ?? RenderAbstractViewport.defaultCacheExtent;
+    if (pixels == _cacheExtentPixels) return;
+    _cacheExtentPixels = pixels;
     markNeedsLayout();
   }
 
@@ -225,14 +259,8 @@ class UnboundedRenderViewport extends RenderViewport {
     final double forwardDirectionRemainingPaintExtent =
         (mainAxisExtent - centerOffset).clamp(0.0, mainAxisExtent);
 
-    switch (cacheExtentStyle) {
-      case CacheExtentStyle.pixel:
-        _calculatedCacheExtent = cacheExtent;
-        break;
-      case CacheExtentStyle.viewport:
-        _calculatedCacheExtent = mainAxisExtent * cacheExtent!;
-        break;
-    }
+    // Difference from [RenderViewport]: only pixel cache extents are used.
+    _calculatedCacheExtent = _cacheExtentPixels;
 
     final double fullCacheExtent = mainAxisExtent + 2 * _calculatedCacheExtent!;
     final double centerCacheOffset = centerOffset + _calculatedCacheExtent!;
@@ -296,5 +324,11 @@ class UnboundedRenderViewport extends RenderViewport {
         break;
     }
     if (childLayoutGeometry.hasVisualOverflow) _hasVisualOverflow = true;
+  }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(DoubleProperty('cacheExtentPixels', _cacheExtentPixels));
   }
 }

@@ -51,7 +51,7 @@ class CustomShrinkWrappingViewport extends CustomViewport {
     required super.offset,
     List<RenderSliver>? children,
     super.center,
-    super.cacheExtent,
+    super.cacheExtentPixels,
     super.slivers,
   }) : _anchor = anchor;
 
@@ -70,7 +70,7 @@ class CustomShrinkWrappingViewport extends CustomViewport {
           Viewport.getDefaultCrossAxisDirection(context, axisDirection),
       offset: offset,
       anchor: anchor,
-      cacheExtent: cacheExtent,
+      cacheExtentPixels: cacheExtentPixels,
     );
   }
 
@@ -83,8 +83,7 @@ class CustomShrinkWrappingViewport extends CustomViewport {
           Viewport.getDefaultCrossAxisDirection(context, axisDirection)
       ..anchor = anchor
       ..offset = offset
-      ..cacheExtent = cacheExtent
-      ..cacheExtentStyle = cacheExtentStyle
+      ..cacheExtentPixels = cacheExtentPixels
       ..clipBehavior = clipBehavior;
   }
 }
@@ -127,7 +126,7 @@ class CustomRenderShrinkWrappingViewport extends CustomRenderViewport {
     double anchor = 0.0,
     super.children,
     super.center,
-    super.cacheExtent,
+    super.cacheExtentPixels,
   }) : _anchor = anchor;
 
   double _anchor;
@@ -149,11 +148,7 @@ class CustomRenderShrinkWrappingViewport extends CustomRenderViewport {
 
   late double _shrinkWrapExtent;
 
-  /// This value is set during layout based on the [CacheExtentStyle].
-  ///
-  /// When the style is [CacheExtentStyle.viewport], it is the main axis extent
-  /// of the viewport multiplied by the requested cache extent, which is still
-  /// expressed in pixels.
+  // Set during layout from [cacheExtentPixels].
   double? _calculatedCacheExtent;
 
   /// While List in a wrapping container, eg. ListView，the mainAxisExtent will
@@ -279,14 +274,9 @@ class CustomRenderShrinkWrappingViewport extends CustomRenderViewport {
     final forwardDirectionRemainingPaintExtent =
         (mainAxisExtent - centerOffset).clamp(0.0, mainAxisExtent);
 
-    switch (cacheExtentStyle) {
-      case CacheExtentStyle.pixel:
-        _calculatedCacheExtent = cacheExtent;
-        break;
-      case CacheExtentStyle.viewport:
-        _calculatedCacheExtent = mainAxisExtent * cacheExtent!;
-        break;
-    }
+    // Difference from [RenderShrinkWrappingViewport]: only pixel cache
+    // extents are used.
+    _calculatedCacheExtent = cacheExtentPixels;
 
     final fullCacheExtent = mainAxisExtent + 2 * _calculatedCacheExtent!;
     final centerCacheOffset = centerOffset + _calculatedCacheExtent!;
@@ -396,9 +386,6 @@ abstract class CustomViewport extends MultiChildRenderObjectWidget {
   /// rebuild this widget when the [offset] changes.
   ///
   /// The [offset] argument must not be null.
-  ///
-  /// The [cacheExtent] must be specified if the [cacheExtentStyle] is
-  /// not [CacheExtentStyle.pixel].
   CustomViewport({
     super.key,
     this.axisDirection = AxisDirection.down,
@@ -406,14 +393,11 @@ abstract class CustomViewport extends MultiChildRenderObjectWidget {
     this.anchor = 0.0,
     required this.offset,
     this.center,
-    this.cacheExtent,
-    this.cacheExtentStyle = CacheExtentStyle.pixel,
+    this.cacheExtentPixels,
     this.clipBehavior = Clip.hardEdge,
     List<Widget> slivers = const <Widget>[],
   })  : assert(center == null ||
             slivers.where((Widget child) => child.key == center).length == 1),
-        assert(cacheExtentStyle != CacheExtentStyle.viewport ||
-            cacheExtent != null),
         super(children: slivers);
 
   /// The direction in which the [offset]'s [ViewportOffset.pixels] increases.
@@ -462,15 +446,13 @@ abstract class CustomViewport extends MultiChildRenderObjectWidget {
   /// The [center] must be the key of a child of the viewport.
   final Key? center;
 
-  /// {@macro flutter.rendering.RenderViewportBase.cacheExtent}
+  // Difference from [Viewport]: one pixel value instead of
+  // [Viewport.cacheExtent] and [Viewport.cacheExtentStyle], whose replacement
+  // is newer than our minimum Flutter version.
+  /// The number of pixels to lay out before and after the visible area.
   ///
-  /// See also:
-  ///
-  ///  * [cacheExtentStyle], which controls the units of the [cacheExtent].
-  final double? cacheExtent;
-
-  /// {@macro flutter.rendering.RenderViewportBase.cacheExtentStyle}
-  final CacheExtentStyle cacheExtentStyle;
+  /// If null, [RenderAbstractViewport.defaultCacheExtent] is used.
+  final double? cacheExtentPixels;
 
   /// {@macro flutter.material.Material.clipBehavior}
   ///
@@ -531,9 +513,8 @@ abstract class CustomViewport extends MultiChildRenderObjectWidget {
       properties.add(DiagnosticsProperty<Key>('center', children.first.key,
           tooltip: 'implicit'));
     }
-    properties.add(DiagnosticsProperty<double>('cacheExtent', cacheExtent));
-    properties.add(DiagnosticsProperty<CacheExtentStyle>(
-        'cacheExtentStyle', cacheExtentStyle));
+    properties.add(DoubleProperty('cacheExtentPixels', cacheExtentPixels,
+        defaultValue: null));
   }
 }
 
@@ -645,15 +626,30 @@ abstract class CustomRenderViewport
     double anchor = 0.0,
     List<RenderSliver>? children,
     RenderSliver? center,
-    super.cacheExtent,
-    super.cacheExtentStyle,
+    double? cacheExtentPixels,
     super.clipBehavior,
   })  : assert(anchor >= 0.0 && anchor <= 1.0),
-        assert(cacheExtentStyle != CacheExtentStyle.viewport ||
-            cacheExtent != null),
+        _cacheExtentPixels =
+            cacheExtentPixels ?? RenderAbstractViewport.defaultCacheExtent,
         _center = center {
     addAll(children);
     if (center == null && firstChild != null) _center = firstChild;
+  }
+
+  // Difference from [RenderViewport]: the cache extent is kept here, always in
+  // pixels, instead of in [RenderViewportBase.cacheExtent], whose replacement
+  // is newer than our minimum Flutter version.
+  double _cacheExtentPixels;
+
+  /// The number of pixels to lay out before and after the visible area.
+  ///
+  /// Setting it to null uses [RenderAbstractViewport.defaultCacheExtent].
+  double get cacheExtentPixels => _cacheExtentPixels;
+  set cacheExtentPixels(double? value) {
+    final pixels = value ?? RenderAbstractViewport.defaultCacheExtent;
+    if (pixels == _cacheExtentPixels) return;
+    _cacheExtentPixels = pixels;
+    markNeedsLayout();
   }
 
   /// If a [RenderAbstractViewport] overrides
@@ -968,5 +964,6 @@ abstract class CustomRenderViewport
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
     properties.add(DoubleProperty('anchor', anchor));
+    properties.add(DoubleProperty('cacheExtentPixels', _cacheExtentPixels));
   }
 }
