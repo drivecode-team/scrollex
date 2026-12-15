@@ -4,10 +4,10 @@
 
 // google/flutter.widgets#274 (also #493): "Unsupported operation: Infinity or
 // NaN toInt" when a list with a main-axis extent of 0 was asked to scroll.
-// Positions were divided by a viewport dimension of 0, a scrollTo animated
-// to the resulting NaN, and the next position update rounded it. In release
-// builds that rounding is the crash users saw; in debug builds framework
-// asserts fire first. A list with no extent reports no positions, never a
+// Positions were divided by a viewport dimension of 0, and a scrollTo
+// animated to the resulting NaN; rounding such a value throws that error. In
+// widget tests, framework asserts fire first. A list with no extent reports
+// no positions, never a
 // non-finite edge, and a scrollTo on it still lands once the list has room.
 // The public listener drops NaN edges on its own, so the internal
 // PositionedList is checked too: its positions feed the scrollTo paths.
@@ -190,9 +190,8 @@ void main() {
           );
         });
 
-        testWidgets(
-            'scrollTo(1) never reaches the release crash "Infinity or NaN '
-            'toInt" ($name)', (tester) async {
+        testWidgets('scrollTo(1) never animates to a non-finite offset ($name)',
+            (tester) async {
           final controller = ItemScrollController();
           final positions = ItemPositionsListener.create();
           await pumpHosted(
@@ -214,8 +213,8 @@ void main() {
             }
           });
 
-          // Debug asserts fire before the rounding; with them off (release)
-          // the rounding throws. Either way nothing may be reported.
+          // Debug asserts fire before any rounding of a non-finite offset;
+          // neither may be reported.
           expect(
             errors.whereType<UnsupportedError>(),
             isEmpty,
