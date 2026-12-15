@@ -11,6 +11,7 @@ import 'package:scrollex/scrollex.dart';
 
 const _screenSize = Size(400, 400);
 const _itemExtent = 40.0;
+const _scrollDuration = Duration(seconds: 1);
 
 void main() {
   void setView(WidgetTester tester) {
@@ -29,6 +30,7 @@ void main() {
     ScrollOffsetListener listener, {
     Axis scrollDirection = Axis.vertical,
     ItemPositionsListener? itemPositionsListener,
+    ItemScrollController? itemScrollController,
   }) =>
       Directionality(
         textDirection: TextDirection.ltr,
@@ -38,6 +40,7 @@ void main() {
             itemCount: 100,
             scrollOffsetListener: listener,
             itemPositionsListener: itemPositionsListener,
+            itemScrollController: itemScrollController,
             scrollDirection: scrollDirection,
             itemBuilder: (context, index) => SizedBox(
               height: scrollDirection == Axis.vertical ? _itemExtent : null,
@@ -163,6 +166,52 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(sum(deltas), moreOrLessEquals(100, epsilon: 1));
+    });
+
+    testWidgets(
+        'a listener added during a far scrollTo gets the deltas from then on '
+        'and leaves the earlier listener unchanged', (tester) async {
+      setView(tester);
+
+      // Runs a far scrollTo with one listener from the start and, when
+      // [addSecond] is true, a second one added in the middle of the
+      // cross-fade. Returns both delta lists and where the second joined.
+      Future<(List<double>, List<double>, int)> run({
+        required bool addSecond,
+      }) async {
+        final listener = ScrollOffsetListener.create();
+        final controller = ItemScrollController();
+        final first = <double>[];
+        final second = <double>[];
+        cancelLater(listener.changes.listen(first.add));
+        await tester.pumpWidget(
+          buildList(listener, itemScrollController: controller),
+        );
+
+        unawaited(controller.scrollTo(index: 60, duration: _scrollDuration));
+        await tester.pump();
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final joinedAt = first.length;
+        if (addSecond) {
+          cancelLater(listener.changes.listen(second.add));
+        }
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        return (first, second, joinedAt);
+      }
+
+      final (control, _, _) = await run(addSecond: false);
+      final (first, second, joinedAt) = await run(addSecond: true);
+
+      // Deltas flowed both before and after the second listener joined.
+      expect(joinedAt, greaterThan(0));
+      expect(second, isNotEmpty);
+      expect(second, first.sublist(joinedAt));
+      expect(first, control);
+      // The primary list scrolls two viewports during the cross-fade.
+      expect(sum(first), moreOrLessEquals(2 * _screenSize.height, epsilon: 1));
     });
   });
 }

@@ -50,17 +50,20 @@ class _Config {
     this.scrollDirection = Axis.vertical,
     this.reverse = false,
     this.separated = false,
+    this.shrinkWrap = false,
   });
 
   final Axis scrollDirection;
   final bool reverse;
   final bool separated;
+  final bool shrinkWrap;
 
   @override
   String toString() => [
         scrollDirection.name,
         if (reverse) 'reverse',
         if (separated) 'separated',
+        if (shrinkWrap) 'shrinkWrap',
       ].join(', ');
 }
 
@@ -114,6 +117,7 @@ void main() {
             initialScrollIndex: initialScrollIndex,
             scrollDirection: config.scrollDirection,
             reverse: config.reverse,
+            shrinkWrap: config.shrinkWrap,
           )
         : ScrollablePositionedList.builder(
             key: key,
@@ -124,6 +128,7 @@ void main() {
             initialScrollIndex: initialScrollIndex,
             scrollDirection: config.scrollDirection,
             reverse: config.reverse,
+            shrinkWrap: config.shrinkWrap,
           );
   }
 
@@ -135,6 +140,11 @@ void main() {
     expect(first.index, 0);
     expect(first.itemLeadingEdge, 0);
   }
+
+  /// The reported positions in index order, for comparing two lists.
+  List<ItemPosition> sortedPositions(ItemPositionsListener positions) =>
+      positions.itemPositions.value.toList()
+        ..sort((a, b) => a.index.compareTo(b.index));
 
   group('index clamp', () {
     for (final separated in [false, true]) {
@@ -605,5 +615,201 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(calls.items, isEmpty);
     });
+  });
+
+  group('index clamp with alignment', () {
+    // Each case compares the clamped call with the same call on the nearest
+    // valid index, and pins where that leaves the items.
+    Future<List<ItemPosition>> positionsAfter(
+      WidgetTester tester,
+      Future<void> Function(ItemScrollController controller) move, {
+      int initialScrollIndex = 0,
+    }) async {
+      final controller = ItemScrollController();
+      final positions = ItemPositionsListener.create();
+      await tester.pumpWidget(
+        host(
+          buildList(
+            _Calls(),
+            key: UniqueKey(),
+            itemCount: 500,
+            itemScrollController: controller,
+            itemPositionsListener: positions,
+            initialScrollIndex: initialScrollIndex,
+          ),
+        ),
+      );
+      await move(controller);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      return sortedPositions(positions);
+    }
+
+    testWidgets('jumpTo(index: -3, alignment: 0.5) lands like index 0',
+        (tester) async {
+      setView(tester);
+      Future<void> jump(ItemScrollController controller, int index) async {
+        controller.jumpTo(index: index, alignment: 0.5);
+        await tester.pump();
+      }
+
+      final clamped = await positionsAfter(tester, (c) => jump(c, -3),
+          initialScrollIndex: 50);
+      final oracle = await positionsAfter(tester, (c) => jump(c, 0),
+          initialScrollIndex: 50);
+
+      expect(clamped, oracle);
+      // Item 0 cannot sit below the leading edge, so it stays at 0.
+      expect(clamped.first.index, 0);
+      expect(clamped.first.itemLeadingEdge, 0);
+      expect(clamped.last.index, 9);
+    }, variant: _bothPlatforms);
+
+    testWidgets('jumpTo(index: 10000, alignment: 0.3) lands like the last item',
+        (tester) async {
+      setView(tester);
+      Future<void> jump(ItemScrollController controller, int index) async {
+        controller.jumpTo(index: index, alignment: 0.3);
+        await tester.pump();
+      }
+
+      final clamped = await positionsAfter(tester, (c) => jump(c, 10000));
+      final oracle = await positionsAfter(tester, (c) => jump(c, 499));
+
+      expect(clamped, oracle);
+      // The jump first puts the last item at 0.3; once settled, the list
+      // rests with it at the trailing edge.
+      expect(clamped.last.index, 499);
+      expect(clamped.last.itemLeadingEdge, moreOrLessEquals(0.9));
+      expect(clamped.last.itemTrailingEdge, moreOrLessEquals(1));
+    }, variant: _bothPlatforms);
+
+    for (final (path, start) in [('far', 0), ('near', 480)]) {
+      testWidgets(
+          'scrollTo(index: 10000, alignment: 0.3) on the $path path lands '
+          'like the last item', (tester) async {
+        setView(tester);
+        Future<void> scroll(ItemScrollController controller, int index) async {
+          var completed = false;
+          unawaited(
+            controller
+                .scrollTo(
+                  index: index,
+                  alignment: 0.3,
+                  duration: _scrollDuration,
+                )
+                .then((_) => completed = true),
+          );
+          await tester.pumpAndSettle();
+          expect(completed, isTrue);
+        }
+
+        final clamped = await positionsAfter(
+          tester,
+          (c) => scroll(c, 10000),
+          initialScrollIndex: start,
+        );
+        final oracle = await positionsAfter(
+          tester,
+          (c) => scroll(c, 499),
+          initialScrollIndex: start,
+        );
+
+        expect(clamped, oracle);
+        // The scroll ends with the last item at the trailing edge.
+        expect(clamped.last.index, 499);
+        expect(clamped.last.itemLeadingEdge, moreOrLessEquals(0.9));
+        expect(clamped.last.itemTrailingEdge, moreOrLessEquals(1));
+      }, variant: _bothPlatforms);
+    }
+  });
+
+  group('index clamp with shrinkWrap', () {
+    for (final scrollDirection in Axis.values) {
+      final config =
+          _Config(scrollDirection: scrollDirection, shrinkWrap: true);
+
+      testWidgets('jumpTo(-1) clamps to item 0 ($config)', (tester) async {
+        setView(tester);
+        final calls = _Calls();
+        final controller = ItemScrollController();
+        final positions = ItemPositionsListener.create();
+        await tester.pumpWidget(
+          host(
+            buildList(
+              calls,
+              itemCount: 100,
+              config: config,
+              itemScrollController: controller,
+              itemPositionsListener: positions,
+              initialScrollIndex: 20,
+            ),
+          ),
+        );
+
+        controller.jumpTo(index: -1);
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        calls.expectInRange();
+        expectItem0AtLeadingEdge(positions);
+      }, variant: _bothPlatforms);
+
+      testWidgets('scrollTo(-5) ends at item 0 and completes ($config)',
+          (tester) async {
+        setView(tester);
+        final calls = _Calls();
+        final controller = ItemScrollController();
+        final positions = ItemPositionsListener.create();
+        await tester.pumpWidget(
+          host(
+            buildList(
+              calls,
+              itemCount: 100,
+              config: config,
+              itemScrollController: controller,
+              itemPositionsListener: positions,
+              initialScrollIndex: 50,
+            ),
+          ),
+        );
+
+        var completed = false;
+        unawaited(
+          controller
+              .scrollTo(index: -5, duration: _scrollDuration)
+              .then((_) => completed = true),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        calls.expectInRange();
+        expect(completed, isTrue);
+        expectItem0AtLeadingEdge(positions);
+      }, variant: _bothPlatforms);
+
+      testWidgets('initialScrollIndex: -1 is treated as 0 ($config)',
+          (tester) async {
+        setView(tester);
+        final calls = _Calls();
+        final positions = ItemPositionsListener.create();
+        await tester.pumpWidget(
+          host(
+            buildList(
+              calls,
+              itemCount: 100,
+              config: config,
+              itemPositionsListener: positions,
+              initialScrollIndex: -1,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        calls.expectInRange();
+        expectItem0AtLeadingEdge(positions);
+      });
+    }
   });
 }
