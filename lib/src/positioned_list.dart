@@ -2,7 +2,6 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -26,7 +25,7 @@ import 'wrapping.dart';
 class PositionedList extends StatefulWidget {
   /// Create a [PositionedList].
   const PositionedList({
-    Key? key,
+    super.key,
     required this.itemCount,
     required this.itemBuilder,
     this.separatorBuilder,
@@ -44,10 +43,7 @@ class PositionedList extends StatefulWidget {
     this.addSemanticIndexes = true,
     this.addRepaintBoundaries = true,
     this.addAutomaticKeepAlives = true,
-  })  : assert(itemCount != null),
-        assert(itemBuilder != null),
-        assert((positionedIndex == 0) || (positionedIndex < itemCount)),
-        super(key: key);
+  }) : assert((positionedIndex == 0) || (positionedIndex < itemCount));
 
   /// Number of items the [itemBuilder] can produce.
   final int itemCount;
@@ -89,7 +85,6 @@ class PositionedList extends StatefulWidget {
   /// See [ScrollView.reverse].
   final bool reverse;
 
-  /// {@template flutter.widgets.scroll_view.shrinkWrap}
   /// Whether the extent of the scroll view in the [scrollDirection] should be
   /// determined by the contents being viewed.
   ///
@@ -311,6 +306,16 @@ class _PositionedListState extends State<PositionedList> {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         final elements = registeredElements.value;
         if (elements == null) {
+          updateScheduled = false;
+          return;
+        }
+        // A detached list or one collapsed to no size has no positions to
+        // report, and dividing by its extent would give NaN or infinite edges.
+        final viewportDimension = scrollController.hasClients
+            ? scrollController.position.viewportDimension
+            : 0.0;
+        if (!viewportDimension.isFinite || viewportDimension <= 0) {
+          widget.itemPositionsNotifier?.itemPositions.value = const [];
           updateScheduled = false;
           return;
         }

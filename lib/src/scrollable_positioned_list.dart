@@ -5,10 +5,9 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:collection/collection.dart' show IterableExtension;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import '../scrollable_positioned_list.dart';
 
 import 'item_positions_notifier.dart';
 import 'positioned_list.dart';
@@ -33,6 +32,11 @@ const int _screenScrollCount = 2;
 /// The [scrollOffsetListener] can be used to get updates about scroll position
 /// changes.
 ///
+/// When there is a [PageStorage] ancestor, the list saves its first visible
+/// item there and restores it when the list is created again, for example
+/// after switching back to a tab. Without one, the list works the same but
+/// always starts at [initialScrollIndex].
+///
 /// All other parameters are the same as specified in [ListView].
 class ScrollablePositionedList extends StatefulWidget {
   /// Create a [ScrollablePositionedList] whose items are provided by
@@ -40,7 +44,7 @@ class ScrollablePositionedList extends StatefulWidget {
   const ScrollablePositionedList.builder({
     required this.itemCount,
     required this.itemBuilder,
-    Key? key,
+    super.key,
     this.itemScrollController,
     this.shrinkWrap = false,
     ItemPositionsListener? itemPositionsListener,
@@ -57,12 +61,9 @@ class ScrollablePositionedList extends StatefulWidget {
     this.addAutomaticKeepAlives = true,
     this.addRepaintBoundaries = true,
     this.minCacheExtent,
-  })  : assert(itemCount != null),
-        assert(itemBuilder != null),
-        itemPositionsNotifier = itemPositionsListener as ItemPositionsNotifier?,
+  })  : itemPositionsNotifier = itemPositionsListener as ItemPositionsNotifier?,
         scrollOffsetNotifier = scrollOffsetListener as ScrollOffsetNotifier?,
-        separatorBuilder = null,
-        super(key: key);
+        separatorBuilder = null;
 
   /// Create a [ScrollablePositionedList] whose items are provided by
   /// [itemBuilder] and separators provided by [separatorBuilder].
@@ -70,7 +71,7 @@ class ScrollablePositionedList extends StatefulWidget {
     required this.itemCount,
     required this.itemBuilder,
     required this.separatorBuilder,
-    Key? key,
+    super.key,
     this.shrinkWrap = false,
     this.itemScrollController,
     ItemPositionsListener? itemPositionsListener,
@@ -87,12 +88,8 @@ class ScrollablePositionedList extends StatefulWidget {
     this.addAutomaticKeepAlives = true,
     this.addRepaintBoundaries = true,
     this.minCacheExtent,
-  })  : assert(itemCount != null),
-        assert(itemBuilder != null),
-        assert(separatorBuilder != null),
-        itemPositionsNotifier = itemPositionsListener as ItemPositionsNotifier?,
-        scrollOffsetNotifier = scrollOffsetListener as ScrollOffsetNotifier?,
-        super(key: key);
+  })  : itemPositionsNotifier = itemPositionsListener as ItemPositionsNotifier?,
+        scrollOffsetNotifier = scrollOffsetListener as ScrollOffsetNotifier?;
 
   /// Number of items the [itemBuilder] can produce.
   final int itemCount;
@@ -111,12 +108,19 @@ class ScrollablePositionedList extends StatefulWidget {
   /// Notifier that reports the items laid out in the list after each frame.
   final ItemPositionsNotifier? itemPositionsNotifier;
 
+  /// Controller for scrolling the list by a number of pixels relative to its
+  /// current position.
+  ///
+  /// See [ScrollOffsetController], which is experimental.
   final ScrollOffsetController? scrollOffsetController;
 
   /// Notifier that reports the changes to the scroll offset.
   final ScrollOffsetNotifier? scrollOffsetNotifier;
 
   /// Index of an item to initially align within the viewport.
+  ///
+  /// An index outside the list is clamped to the nearest item: below 0 to the
+  /// first item, past the end to the last one. On an empty list it is 0.
   final int initialScrollIndex;
 
   /// Determines where the leading edge of the item at [initialScrollIndex]
@@ -137,11 +141,10 @@ class ScrollablePositionedList extends StatefulWidget {
   /// See [ScrollView.reverse].
   final bool reverse;
 
-  /// {@template flutter.widgets.scroll_view.shrinkWrap}
   /// Whether the extent of the scroll view in the [scrollDirection] should be
   /// determined by the contents being viewed.
   ///
-  ///  Defaults to false.
+  /// Defaults to false.
   ///
   /// See [ScrollView.shrinkWrap].
   final bool shrinkWrap;
@@ -178,10 +181,13 @@ class ScrollablePositionedList extends StatefulWidget {
   final bool addRepaintBoundaries;
 
   /// The minimum cache extent used by the underlying scroll lists.
-  /// See [ScrollView.cacheExtent].
+  ///
+  /// Each list caches items in logical pixels before and after its visible
+  /// area: the larger of [minCacheExtent] and twice the main-axis extent of
+  /// the space available to the list.
   ///
   /// Note that the [ScrollablePositionedList] uses two lists to simulate long
-  /// scrolls, so using the [ScrollController.scrollTo] method may result
+  /// scrolls, so using the [ItemScrollController.scrollTo] method may result
   /// in builds of widgets that would otherwise already be built in the
   /// cache extent.
   final double? minCacheExtent;
@@ -193,7 +199,7 @@ class ScrollablePositionedList extends StatefulWidget {
 /// Controller to jump or scroll to a particular position in a
 /// [ScrollablePositionedList].
 class ItemScrollController {
-  /// Whether any ScrollablePositionedList objects are attached this object.
+  /// Whether any ScrollablePositionedList objects are attached to this object.
   ///
   /// If `false`, then [jumpTo] and [scrollTo] must not be called.
   bool get isAttached => _scrollableListState != null;
@@ -216,6 +222,10 @@ class ItemScrollController {
   /// * 0 aligns the left edge of the item with the left edge of the view
   /// * 1 aligns the left edge of the item with the right edge of the view.
   /// * 0.5 aligns the left edge of the item with the center of the view.
+  ///
+  /// An [index] outside the list is clamped to the nearest item: below 0 to
+  /// the first item, past the end to the last one. On an empty list the target
+  /// is 0.
   void jumpTo({required int index, double alignment = 0}) {
     _scrollableListState!._jumpTo(index: index, alignment: alignment);
   }
@@ -223,6 +233,10 @@ class ItemScrollController {
   /// Animate the list over [duration] using the given [curve] such that the
   /// item at [index] ends up with its leading edge at the given [alignment].
   /// See [jumpTo] for an explanation of alignment.
+  ///
+  /// An [index] outside the list is clamped to the nearest item: below 0 to
+  /// the first item, past the end to the last one. On an empty list the target
+  /// is 0.
   ///
   /// The [duration] must be greater than 0; otherwise, use [jumpTo].
   ///
@@ -279,6 +293,22 @@ class ItemScrollController {
 /// This is an experimental API and is subject to change.
 /// Behavior may be ill-defined in some cases.  Please file bugs.
 class ScrollOffsetController {
+  /// Animates the list by [offset] logical pixels from its current scroll
+  /// position over [duration], using [curve].
+  ///
+  /// The [offset] is relative to the current position, not an absolute scroll
+  /// offset. Positive values scroll towards higher item indices and negative
+  /// values towards lower ones, also when [ScrollablePositionedList.reverse]
+  /// is true.
+  ///
+  /// The returned future completes when the animation ends, including when it
+  /// is interrupted, for example by the user touching the list. With clamping
+  /// physics the animation stops at the start or end of the list; with physics
+  /// that allow overscroll, such as [BouncingScrollPhysics], it can run past
+  /// the edge and then spring back. See [ScrollPosition.animateTo].
+  ///
+  /// Must only be called while this controller is attached, that is, passed as
+  /// [ScrollablePositionedList.scrollOffsetController] to a mounted list.
   Future<void> animateScroll(
       {required double offset,
       required Duration duration,
@@ -320,20 +350,20 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   bool _isTransitioning = false;
 
-  var _animationController;
+  AnimationController? _animationController;
 
   double previousOffset = 0;
 
   @override
   void initState() {
     super.initState();
-    ItemPosition? initialPosition = PageStorage.of(context).readState(context);
-    primary.target = initialPosition?.index ?? widget.initialScrollIndex;
+    final storedPosition = PageStorage.maybeOf(context)?.readState(context);
+    final initialPosition =
+        storedPosition is ItemPosition ? storedPosition : null;
+    primary.target =
+        _clampIndex(initialPosition?.index ?? widget.initialScrollIndex);
     primary.alignment =
         initialPosition?.itemLeadingEdge ?? widget.initialAlignment;
-    if (widget.itemCount > 0 && primary.target > widget.itemCount - 1) {
-      primary.target = widget.itemCount - 1;
-    }
     widget.itemScrollController?._attach(this);
     widget.scrollOffsetController?._attach(this);
     primary.itemPositionsNotifier.itemPositions.addListener(_updatePositions);
@@ -384,23 +414,8 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       widget.itemScrollController?._attach(this);
     }
 
-    if (widget.itemCount == 0) {
-      setState(() {
-        primary.target = 0;
-        secondary.target = 0;
-      });
-    } else {
-      if (primary.target > widget.itemCount - 1) {
-        setState(() {
-          primary.target = widget.itemCount - 1;
-        });
-      }
-      if (secondary.target > widget.itemCount - 1) {
-        setState(() {
-          secondary.target = widget.itemCount - 1;
-        });
-      }
-    }
+    primary.target = _clampIndex(primary.target);
+    secondary.target = _clampIndex(secondary.target);
   }
 
   @override
@@ -486,11 +501,12 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         widget.minCacheExtent ?? 0,
       );
 
+  int _clampIndex(int index) =>
+      widget.itemCount == 0 ? 0 : index.clamp(0, widget.itemCount - 1);
+
   void _jumpTo({required int index, required double alignment}) {
     _stopScroll(canceled: true);
-    if (index > widget.itemCount - 1) {
-      index = widget.itemCount - 1;
-    }
+    index = _clampIndex(index);
     setState(() {
       primary.scrollController.jumpTo(0);
       primary.target = index;
@@ -505,9 +521,6 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
-    if (index > widget.itemCount - 1) {
-      index = widget.itemCount - 1;
-    }
     if (_isTransitioning) {
       final scrollCompleter = Completer<void>();
       _stopScroll(canceled: true);
@@ -533,6 +546,13 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     }
   }
 
+  ItemPosition? _primaryPositionOf(int index) {
+    for (final position in primary.itemPositionsNotifier.itemPositions.value) {
+      if (position.index == index) return position;
+    }
+    return null;
+  }
+
   Future<void> _startScroll({
     required int index,
     required double alignment,
@@ -540,10 +560,19 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
+    // Clamped here, not in _scrollTo: a start deferred to the next frame must
+    // use the item count of that frame.
+    index = _clampIndex(index);
+    final viewportDimension =
+        primary.scrollController.position.viewportDimension;
+    if (!viewportDimension.isFinite || viewportDimension <= 0) {
+      // With no size there is nothing to animate; jump so that the target is
+      // shown once the list has a size.
+      _jumpTo(index: index, alignment: alignment);
+      return;
+    }
     final direction = index > primary.target ? 1 : -1;
-    final itemPosition = primary.itemPositionsNotifier.itemPositions.value
-        .firstWhereOrNull(
-            (ItemPosition itemPosition) => itemPosition.index == index);
+    final itemPosition = _primaryPositionOf(index);
     if (itemPosition != null) {
       // Scroll directly.
       final localScrollAmount = itemPosition.itemLeadingEdge *
@@ -563,10 +592,11 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         SchedulerBinding.instance.addPostFrameCallback((_) {
           startAnimationCallback = () {};
           _animationController?.dispose();
-          _animationController =
+          final animationController =
               AnimationController(vsync: this, duration: duration)..forward();
+          _animationController = animationController;
           opacity.parent = _opacityAnimation(opacityAnimationWeights)
-              .animate(_animationController);
+              .animate(animationController);
           secondary.scrollController.jumpTo(-direction *
               (_screenScrollCount *
                       primary.scrollController.position.viewportDimension -
@@ -639,11 +669,15 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   }
 
   void _updatePositions() {
-    final itemPositions = primary.itemPositionsNotifier.itemPositions.value
-        .where((ItemPosition position) =>
-            position.itemLeadingEdge < 1 && position.itemTrailingEdge > 0);
+    final itemPositions = List<ItemPosition>.unmodifiable(
+      primary.itemPositionsNotifier.itemPositions.value
+          .where((ItemPosition position) =>
+              position.itemLeadingEdge < 1 && position.itemTrailingEdge > 0)
+          .toList()
+        ..sort((a, b) => a.index.compareTo(b.index)),
+    );
     if (itemPositions.isNotEmpty) {
-      PageStorage.of(context).writeState(
+      PageStorage.maybeOf(context)?.writeState(
           context,
           itemPositions.reduce((value, element) =>
               value.itemLeadingEdge < element.itemLeadingEdge

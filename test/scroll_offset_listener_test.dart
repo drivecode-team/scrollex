@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:scrollex/scrollable_positioned_list.dart';
 
 const screenHeight = 400.0;
 const screenWidth = 400.0;
@@ -196,7 +196,7 @@ void main() {
 class ScrollSum {
   final bool recordProgrammaticScrolls;
   double totalScroll = 0.0;
-  final scrollOffsetListener;
+  final ScrollOffsetListener scrollOffsetListener;
 
   ScrollSum({this.recordProgrammaticScrolls = true})
       : scrollOffsetListener = ScrollOffsetListener.create(

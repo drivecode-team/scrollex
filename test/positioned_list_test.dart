@@ -4,9 +4,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
-import 'package:scrollable_positioned_list/src/item_positions_notifier.dart';
-import 'package:scrollable_positioned_list/src/positioned_list.dart';
+import 'package:scrollex/scrollable_positioned_list.dart';
+import 'package:scrollex/src/item_positions_notifier.dart';
+import 'package:scrollex/src/positioned_list.dart';
 
 const screenHeight = 400.0;
 const screenWidth = 400.0;
@@ -362,7 +362,7 @@ void main() {
 
   testWidgets('Does not crash when updated offscreen',
       (WidgetTester tester) async {
-    late var setState;
+    late StateSetter setState;
     bool updated = false;
 
     // There's 0 relayout boundaries in this subtree.

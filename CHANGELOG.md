@@ -1,3 +1,19 @@
+## 1.0.0 – 2026-12-15
+
+### Added
+- First release as `scrollex`, the maintained successor of `scrollable_positioned_list` 0.3.8. To migrate, change the dependency and the import. The classes, parameters and defaults are the same, and the package depends only on the Flutter SDK.
+- The `package:scrollex/scrollex.dart` library. It exports the same classes as `package:scrollex/scrollable_positioned_list.dart`. Files under `src/` are internal.
+
+### Changed
+- `ScrollOffsetListener.changes` is now a broadcast stream. Several listeners can subscribe, and deltas emitted while nobody listens are no longer buffered. If you add up the deltas, subscribe before the list first scrolls.
+
+### Fixed
+- `jumpTo`, `scrollTo` and `initialScrollIndex` clamp the index to the list bounds, and to 0 on an empty list, instead of calling `itemBuilder` with a negative index or failing an assertion ([google/flutter.widgets#287](https://github.com/google/flutter.widgets/issues/287), [google/flutter.widgets#504](https://github.com/google/flutter.widgets/issues/504), [google/flutter.widgets#112](https://github.com/google/flutter.widgets/issues/112), [google/flutter.widgets#121](https://github.com/google/flutter.widgets/issues/121)).
+- The list works without a `PageStorage` ancestor, and ignores a value of another type stored under the same key instead of throwing ([google/flutter.widgets#110](https://github.com/google/flutter.widgets/issues/110), [google/flutter.widgets#514](https://github.com/google/flutter.widgets/issues/514)). Thanks to the fixes proposed in [google/flutter.widgets#484](https://github.com/google/flutter.widgets/pull/484) (mx1up) and [google/flutter.widgets#170](https://github.com/google/flutter.widgets/pull/170) (rignaneseleo).
+- `itemPositions` lists the items sorted by index, in an unmodifiable list. Before, the order could change after a jump followed by a scroll back ([google/flutter.widgets#412](https://github.com/google/flutter.widgets/issues/412), [google/flutter.widgets#551](https://github.com/google/flutter.widgets/issues/551), [google/flutter.widgets#429](https://github.com/google/flutter.widgets/issues/429), [google/flutter.widgets#541](https://github.com/google/flutter.widgets/issues/541)).
+- A list with no size along its scroll axis no longer computes NaN or infinite item positions, one possible source of the `Infinity or NaN toInt` error in the linked reports. `itemPositions` stays empty until the list has a size, and `scrollTo` jumps to the target instead of animating to an invalid offset ([google/flutter.widgets#274](https://github.com/google/flutter.widgets/issues/274), [google/flutter.widgets#493](https://github.com/google/flutter.widgets/issues/493)).
+- The SDK constraints are correct: 0.3.8 allowed Flutter versions below 3.7 but did not compile on them. `scrollex` requires Dart 3.6 and Flutter 3.27 ([google/flutter.widgets#468](https://github.com/google/flutter.widgets/issues/468), [google/flutter.widgets#479](https://github.com/google/flutter.widgets/issues/479), [google/flutter.widgets#485](https://github.com/google/flutter.widgets/issues/485), [google/flutter.widgets#498](https://github.com/google/flutter.widgets/issues/498), [google/flutter.widgets#413](https://github.com/google/flutter.widgets/issues/413)).
+
 # 0.3.8+1
 * Migrate tests off deprecated APIs.
 * Bump min Flutter version to 3.1.0.

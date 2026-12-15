@@ -1,0 +1,18 @@
+.DS_Store
+.dart_tool/
+
+.packages
+.pub/
+
+build/
+
+*.iml
+pubspec.lock
+.idea
+.vscode/
+
+coverage/
+test/**/failures/
+
+# Generated API docs
+doc/api/

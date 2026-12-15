@@ -4,14 +4,16 @@
 
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:scrollex/scrollable_positioned_list.dart';
 
 const numberOfItems = 5001;
 const minItemHeight = 20.0;
 const maxItemHeight = 150.0;
 const scrollDuration = Duration(seconds: 2);
 
-const randomMax = 1 << 32;
+// 2^32 as a literal: on the web `1 << 32` evaluates to 0, which
+// [Random.nextInt] rejects.
+const randomMax = 0x100000000;
 
 void main() {
   runApp(ScrollablePositionedListExample());
@@ -19,7 +21,7 @@ void main() {
 
 // The root widget for the example app.
 class ScrollablePositionedListExample extends StatelessWidget {
-  const ScrollablePositionedListExample({Key? key}) : super(key: key);
+  const ScrollablePositionedListExample({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +45,10 @@ class ScrollablePositionedListExample extends StatelessWidget {
 /// will be vertically scrollable, and if the device is in landscape mode, the
 /// list will be horizontally scrollable.
 class ScrollablePositionedListPage extends StatefulWidget {
-  const ScrollablePositionedListPage({Key? key}) : super(key: key);
+  const ScrollablePositionedListPage({super.key});
 
   @override
-  _ScrollablePositionedListPageState createState() =>
+  State<ScrollablePositionedListPage> createState() =>
       _ScrollablePositionedListPageState();
 }
 
@@ -80,8 +82,10 @@ class _ScrollablePositionedListPageState
         (int _) =>
             heightGenerator.nextDouble() * (maxItemHeight - minItemHeight) +
             minItemHeight);
-    itemColors = List<Color>.generate(numberOfItems,
-        (int _) => Color(colorGenerator.nextInt(randomMax)).withOpacity(1));
+    itemColors = List<Color>.generate(
+        numberOfItems,
+        (int _) =>
+            Color(colorGenerator.nextInt(randomMax)).withValues(alpha: 1));
   }
 
   @override
@@ -120,7 +124,7 @@ class _ScrollablePositionedListPageState
             width: 200,
             child: SliderTheme(
               data: SliderThemeData(
-                showValueIndicator: ShowValueIndicator.always,
+                showValueIndicator: ShowValueIndicator.onlyForContinuous,
               ),
               child: Slider(
                 value: alignment,
@@ -224,10 +228,10 @@ class _ScrollablePositionedListPageState
 
   ButtonStyle _scrollButtonStyle({required double horizonalPadding}) =>
       ButtonStyle(
-        padding: MaterialStateProperty.all(
+        padding: WidgetStateProperty.all(
           EdgeInsets.symmetric(horizontal: horizonalPadding, vertical: 0),
         ),
-        minimumSize: MaterialStateProperty.all(Size.zero),
+        minimumSize: WidgetStateProperty.all(Size.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       );
 
@@ -239,17 +243,10 @@ class _ScrollablePositionedListPageState
       );
 
   Widget scrollOffsetButton(int value) => TextButton(
-        key: ValueKey<String>('Scroll$value'),
+        key: ValueKey<String>('ScrollBy$value'),
         onPressed: () => scrollBy(value.toDouble()),
         child: Text('$value'),
         style: _scrollButtonStyle(horizonalPadding: 10),
-      );
-
-  Widget scrollPixelButton(int value) => TextButton(
-        key: ValueKey<String>('Scroll$value'),
-        onPressed: () => scrollTo(value),
-        child: Text('$value'),
-        style: _scrollButtonStyle(horizonalPadding: 20),
       );
 
   Widget jumpButton(int value) => TextButton(

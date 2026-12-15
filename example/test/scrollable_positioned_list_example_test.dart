@@ -4,17 +4,16 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:scrollex/scrollable_positioned_list.dart';
 
-import 'package:scrollable_positioned_list_example/main.dart';
+import 'package:scrollex_example/main.dart';
 
 void main() {
   setUp(() {
-    WidgetsBinding.instance.renderView.configuration =
-        TestViewConfiguration.fromView(
-      size: const Size(800, 900),
-      view: WidgetsBinding.instance.platformDispatcher.views.single,
-    );
+    final view =
+        TestWidgetsFlutterBinding.instance.platformDispatcher.implicitView!;
+    view.physicalSize = const Size(800, 900) * view.devicePixelRatio;
+    addTearDown(view.resetPhysicalSize);
   });
 
   testWidgets('Start at 0', (WidgetTester tester) async {
