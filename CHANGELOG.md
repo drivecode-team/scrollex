@@ -1,4 +1,4 @@
-## 1.0.0 – 2026-12-14
+## 1.0.0 – 2026-12-15
 
 ### Added
 - First release as `scrollex`, the maintained successor of `scrollable_positioned_list` 0.3.8. To migrate, change the dependency and the import. The classes, parameters and defaults are the same, and the package depends only on the Flutter SDK.

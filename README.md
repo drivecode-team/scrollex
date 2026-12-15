@@ -12,11 +12,11 @@ A Flutter list that jumps or scrolls to any item by its index and tells you whic
 
 ### 1.0.0
 
-- First release as `scrollex`. To switch, change the dependency and the import: see [Migration](#migration-from-scrollable_positioned_list).
-- `jumpTo`, `scrollTo` and `initialScrollIndex` no longer crash on a negative index or an empty list.
+- First release as `scrollex`, for Dart 3.6 and Flutter 3.27 or later. To switch, change the dependency and the import: see [Migration](#migration-from-scrollable_positioned_list).
+- `jumpTo`, `scrollTo` and `initialScrollIndex` no longer crash on a negative index or an empty list, and `scrollTo` no longer crashes on a list of zero size.
 - The list no longer crashes without a `PageStorage` above it, for example in an `Overlay` or a widget test.
+- `itemPositions` now lists the items in index order.
 - `ScrollOffsetListener.changes` is now a broadcast stream: see [Changed in 1.0.0](#changed-in-100).
-- Requires Dart 3.6 and Flutter 3.27 or later.
 
 See the [CHANGELOG](CHANGELOG.md) for the full list.
 
@@ -71,6 +71,8 @@ The links lead to the issues reported against scrollable_positioned_list.
 
 - **Index out of range.** `jumpTo`, `scrollTo` and `initialScrollIndex` now clamp the index: a negative index goes to the first item, an index past the end to the last item, and any index on an empty list to 0. They no longer crash or call `itemBuilder` with a negative index ([#287](https://github.com/google/flutter.widgets/issues/287), [#504](https://github.com/google/flutter.widgets/issues/504), [#112](https://github.com/google/flutter.widgets/issues/112), [#121](https://github.com/google/flutter.widgets/issues/121)).
 - **No `PageStorage` above the list.** The list works without one, for example in an `Overlay` without a route. If another widget stored a value under the same key, the list ignores it and starts at `initialScrollIndex` instead of throwing a type error ([#110](https://github.com/google/flutter.widgets/issues/110), [#514](https://github.com/google/flutter.widgets/issues/514)).
+- **List of zero size.** `scrollTo` on a list with zero height (or zero width, if horizontal) no longer fails an assertion in debug builds or crashes with `Infinity or NaN toInt` in release builds. It jumps instead, and the item is shown once the list has a size. A list can get this size while it is collapsed or squeezed by the keyboard ([#274](https://github.com/google/flutter.widgets/issues/274), [#493](https://github.com/google/flutter.widgets/issues/493)).
+- **Order of positions.** `itemPositions` now lists the items sorted by `index`, so you no longer need to sort them. In 0.3.8 the order could change after a jump followed by a scroll back ([#412](https://github.com/google/flutter.widgets/issues/412), [#551](https://github.com/google/flutter.widgets/issues/551), [#429](https://github.com/google/flutter.widgets/issues/429), [#541](https://github.com/google/flutter.widgets/issues/541)).
 - **SDK constraints.** 0.3.8 allowed Flutter versions below 3.7 but did not compile on them. `scrollex` requires Dart 3.6 and Flutter 3.27 and is tested on Flutter 3.27 ([#468](https://github.com/google/flutter.widgets/issues/468), [#479](https://github.com/google/flutter.widgets/issues/479), [#485](https://github.com/google/flutter.widgets/issues/485), [#498](https://github.com/google/flutter.widgets/issues/498), [#413](https://github.com/google/flutter.widgets/issues/413)).
 
 ## Usage
@@ -128,12 +130,11 @@ Call `jumpTo` and `scrollTo` only after the list is built. Check `itemScrollCont
 itemPositionsListener.itemPositions.addListener(() {
   final positions = itemPositionsListener.itemPositions.value;
   if (positions.isEmpty) return;
-  final first = positions.map((p) => p.index).reduce((a, b) => a < b ? a : b);
-  debugPrint('First visible item: $first');
+  debugPrint('First visible item: ${positions.first.index}');
 });
 ```
 
-`itemPositions` lists the items that are at least partly visible, updated after each frame. Each `ItemPosition` has an `index`, an `itemLeadingEdge` and an `itemTrailingEdge`. The edges are fractions of the list's height (or width in a horizontal list), measured from its leading edge: 0 is the top, 1 the bottom, or the other way round with `reverse: true`. An item cut off at an edge has a value below 0 or above 1.
+`itemPositions` lists the items that are at least partly visible, sorted by index and updated after each frame. Each `ItemPosition` has an `index`, an `itemLeadingEdge` and an `itemTrailingEdge`. The edges are fractions of the list's height (or width in a horizontal list), measured from its leading edge: 0 is the top, 1 the bottom, or the other way round with `reverse: true`. An item cut off at an edge has a value below 0 or above 1.
 
 ### Scroll by pixels (experimental)
 
@@ -163,9 +164,7 @@ scrollOffsetController.animateScroll(
 These bugs come from scrollable_positioned_list 0.3.8 and are still in 1.0.0. Fixes are planned in upcoming patch releases, except where noted.
 
 - **Leaks.** The list does not dispose all of its internal controllers and listeners. Widget tests with leak tracking turned on report them.
-- **List of zero size.** `scrollTo` on a list with zero height (or zero width, if horizontal) fails an assertion in debug builds and crashes with `Infinity or NaN toInt` in release builds. A list can get this size while it is collapsed or squeezed by the keyboard ([#274](https://github.com/google/flutter.widgets/issues/274), [#493](https://github.com/google/flutter.widgets/issues/493)).
-- **Order of positions.** `itemPositions` does not always list the items in index order. Sort by `index` if you need the order ([#412](https://github.com/google/flutter.widgets/issues/412), [#551](https://github.com/google/flutter.widgets/issues/551), [#429](https://github.com/google/flutter.widgets/issues/429), [#541](https://github.com/google/flutter.widgets/issues/541)).
-- **`scrollTo` future and controller attach.** The future of `scrollTo` may never complete, for example when a second `scrollTo` starts in the same frame. A controller can get detached from its list inside an `Overlay`, an `AnimatedSwitcher` or after a `Navigator` push: debug builds fail an assertion, release builds detach it without a warning ([#171](https://github.com/google/flutter.widgets/issues/171), [#70](https://github.com/google/flutter.widgets/issues/70), [#196](https://github.com/google/flutter.widgets/issues/196), [#288](https://github.com/google/flutter.widgets/issues/288), [#408](https://github.com/google/flutter.widgets/issues/408), [#291](https://github.com/google/flutter.widgets/issues/291)).
+- **`scrollTo` future and controller attach.** The future of `scrollTo` may never complete, for example when a second `scrollTo` starts in the same frame. A controller can get detached from its list inside an `Overlay` or an `AnimatedSwitcher`, after a `Navigator` push, or in a list nested in another list after the outer list jumps: debug builds fail an assertion, release builds detach it without a warning ([#171](https://github.com/google/flutter.widgets/issues/171), [#70](https://github.com/google/flutter.widgets/issues/70), [#196](https://github.com/google/flutter.widgets/issues/196), [#288](https://github.com/google/flutter.widgets/issues/288), [#408](https://github.com/google/flutter.widgets/issues/408), [#291](https://github.com/google/flutter.widgets/issues/291)).
 - **Offset listener after a far `scrollTo`.** After a `scrollTo` to an item far from the visible ones, `ScrollOffsetListener` stops reporting changes and later reports wrong deltas.
 - **Bounce.** The list can spring back near its end: after a repeated `jumpTo`, after adding items and jumping to them, on the first build of a short list with `initialScrollIndex`, and after `scrollTo` on iOS ([#276](https://github.com/google/flutter.widgets/issues/276), [#103](https://github.com/google/flutter.widgets/issues/103), [#151](https://github.com/google/flutter.widgets/issues/151), [#296](https://github.com/google/flutter.widgets/issues/296), [#167](https://github.com/google/flutter.widgets/issues/167), [#249](https://github.com/google/flutter.widgets/issues/249), [#234](https://github.com/google/flutter.widgets/issues/234), [#376](https://github.com/google/flutter.widgets/issues/376), [#386](https://github.com/google/flutter.widgets/issues/386)).
 - **Right-to-left.** In a horizontal list with `TextDirection.rtl`, item positions, `scrollTo` and padding are wrong ([#192](https://github.com/google/flutter.widgets/issues/192), [#329](https://github.com/google/flutter.widgets/issues/329), [#527](https://github.com/google/flutter.widgets/issues/527)).
