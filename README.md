@@ -6,14 +6,14 @@ A Flutter list that jumps or scrolls to any item by its index and tells you whic
 
 ## Why this package
 
-`scrollex` is the maintained successor of [scrollable_positioned_list](https://pub.dev/packages/scrollable_positioned_list), which has had no release since 0.3.8 in May 2023 and whose repository is archived. It keeps the same API, fixes crashes on out-of-range indexes, on zero-size lists and without a `PageStorage`, and has no dependencies beyond the Flutter SDK.
+`scrollex` is the maintained successor of [scrollable_positioned_list](https://pub.dev/packages/scrollable_positioned_list), which has had no release since 0.3.8 in May 2023 and whose repository is archived. It keeps the same API and has no dependencies beyond the Flutter SDK. It fixes crashes on out-of-range indexes and without a `PageStorage`, and invalid item positions on zero-size lists.
 
 ## What's New
 
 ### 1.0.0
 
 - First release as `scrollex`, for Dart 3.6 and Flutter 3.27 or later. To switch, change the dependency and the import: see [Migration](#migration-from-scrollable_positioned_list).
-- `jumpTo`, `scrollTo` and `initialScrollIndex` no longer crash on a negative index or an empty list, and `scrollTo` no longer crashes on a list of zero size.
+- `jumpTo`, `scrollTo` and `initialScrollIndex` no longer crash on a negative index or an empty list. A list of zero size no longer computes invalid item positions.
 - The list no longer crashes without a `PageStorage` above it, for example in an `Overlay` or a widget test.
 - `itemPositions` now lists the items in index order.
 - `ScrollOffsetListener.changes` is now a broadcast stream: see [Changed in 1.0.0](#changed-in-100).
@@ -71,7 +71,7 @@ The links lead to the issues reported against scrollable_positioned_list.
 
 - **Index out of range.** `jumpTo`, `scrollTo` and `initialScrollIndex` now clamp the index: a negative index goes to the first item, an index past the end to the last item, and any index on an empty list to 0. They no longer crash or call `itemBuilder` with a negative index ([#287](https://github.com/google/flutter.widgets/issues/287), [#504](https://github.com/google/flutter.widgets/issues/504), [#112](https://github.com/google/flutter.widgets/issues/112), [#121](https://github.com/google/flutter.widgets/issues/121)).
 - **No `PageStorage` above the list.** The list works without one, for example in an `Overlay` without a route. If another widget stored a value under the same key, the list ignores it and starts at `initialScrollIndex` instead of throwing a type error ([#110](https://github.com/google/flutter.widgets/issues/110), [#514](https://github.com/google/flutter.widgets/issues/514)).
-- **List of zero size.** `scrollTo` on a list with zero height (or zero width, if horizontal) no longer fails an assertion in debug builds or crashes with `Infinity or NaN toInt` in release builds. It jumps to the item without animation, and the item appears once the list has a size. A list can get this size while it is collapsed or squeezed by the keyboard ([#274](https://github.com/google/flutter.widgets/issues/274), [#493](https://github.com/google/flutter.widgets/issues/493)).
+- **List of zero size.** A list with zero height (or zero width, if horizontal) no longer computes NaN or infinite item positions, the values behind the `Infinity or NaN toInt` error in the linked reports. While it has no size, `itemPositions` is empty and `scrollTo` jumps to the item without animation. The item appears once the list has a size. A list can have zero size while it is collapsed or squeezed by the keyboard ([#274](https://github.com/google/flutter.widgets/issues/274), [#493](https://github.com/google/flutter.widgets/issues/493)).
 - **Order of positions.** `itemPositions` now lists the items sorted by `index`, so you no longer need to sort them. In 0.3.8 the order could change after a jump followed by a scroll back ([#412](https://github.com/google/flutter.widgets/issues/412), [#551](https://github.com/google/flutter.widgets/issues/551), [#429](https://github.com/google/flutter.widgets/issues/429), [#541](https://github.com/google/flutter.widgets/issues/541)).
 - **SDK constraints.** 0.3.8 allowed Flutter versions below 3.7 but did not compile on them. `scrollex` requires Dart 3.6 and Flutter 3.27 and is tested on Flutter 3.27 ([#468](https://github.com/google/flutter.widgets/issues/468), [#479](https://github.com/google/flutter.widgets/issues/479), [#485](https://github.com/google/flutter.widgets/issues/485), [#498](https://github.com/google/flutter.widgets/issues/498), [#413](https://github.com/google/flutter.widgets/issues/413)).
 
