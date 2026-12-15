@@ -563,6 +563,14 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     // Clamped here, not in _scrollTo: a start deferred to the next frame must
     // use the item count of that frame.
     index = _clampIndex(index);
+    final viewportDimension =
+        primary.scrollController.position.viewportDimension;
+    if (!viewportDimension.isFinite || viewportDimension <= 0) {
+      // With no size there is nothing to animate; jump so that the target is
+      // shown once the list has a size.
+      _jumpTo(index: index, alignment: alignment);
+      return;
+    }
     final direction = index > primary.target ? 1 : -1;
     final itemPosition = _primaryPositionOf(index);
     if (itemPosition != null) {
@@ -661,9 +669,13 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   }
 
   void _updatePositions() {
-    final itemPositions = primary.itemPositionsNotifier.itemPositions.value
-        .where((ItemPosition position) =>
-            position.itemLeadingEdge < 1 && position.itemTrailingEdge > 0);
+    final itemPositions = List<ItemPosition>.unmodifiable(
+      primary.itemPositionsNotifier.itemPositions.value
+          .where((ItemPosition position) =>
+              position.itemLeadingEdge < 1 && position.itemTrailingEdge > 0)
+          .toList()
+        ..sort((a, b) => a.index.compareTo(b.index)),
+    );
     if (itemPositions.isNotEmpty) {
       PageStorage.maybeOf(context)?.writeState(
           context,

@@ -15,6 +15,9 @@ abstract class ItemPositionsListener {
   factory ItemPositionsListener.create() => ItemPositionsNotifier();
 
   /// The position of items that are at least partially visible in the viewport.
+  ///
+  /// The value is an unmodifiable list sorted by [ItemPosition.index]. It is
+  /// empty while the list has no size along its scroll axis.
   ValueListenable<Iterable<ItemPosition>> get itemPositions;
 }
 
