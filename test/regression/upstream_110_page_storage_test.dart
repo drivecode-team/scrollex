@@ -473,9 +473,9 @@ void main() {
       expect(leadingPosition(innerPositions[2]!).index, 0);
     });
 
-    // Skipped: a known issue outside 1.0.0, row B4 (google/flutter.widgets#288,
-    // planned after 1.0.1). The new list attaches the controller while the
-    // old one is still mounted: '_scrollableListState == null' assertion.
+    // Skipped: google/flutter.widgets#288, listed under Known issues in the
+    // README. The new list attaches the controller while the old one is
+    // still mounted, so the '_scrollableListState == null' assertion fails.
     testWidgets(
       'a controller kept per row survives an outer jumpTo that moves the '
       'rows between slots',

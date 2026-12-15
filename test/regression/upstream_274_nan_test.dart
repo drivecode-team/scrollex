@@ -9,6 +9,8 @@
 // builds that rounding is the crash users saw; in debug builds framework
 // asserts fire first. A list with no extent reports no positions, never a
 // non-finite edge, and a scrollTo on it still lands once the list has room.
+// The public listener drops NaN edges on its own, so the internal
+// PositionedList is checked too: its positions feed the scrollTo paths.
 //
 // #206 (a zero-scale Transform in an item) and #247 (keep-alive items) did
 // not reproduce; their tests guard the fixes that already exist.
@@ -18,6 +20,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scrollex/scrollex.dart';
+import 'package:scrollex/src/item_positions_notifier.dart';
+import 'package:scrollex/src/positioned_list.dart';
 
 const _screenSize = Size(400, 400);
 const _itemExtent = 40.0;
@@ -115,6 +119,40 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(positions.itemPositions.value, isEmpty);
+        });
+
+        testWidgets(
+            'the internal PositionedList publishes no positions '
+            '($name)', (tester) async {
+          final notifier = ItemPositionsNotifier();
+          addTearDown(notifier.itemPositions.dispose);
+          final published = <ItemPosition>[];
+          notifier.itemPositions.addListener(
+            () => published.addAll(notifier.itemPositions.value),
+          );
+          await pumpHosted(
+            tester,
+            Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                height: axis == Axis.vertical ? 0 : 100,
+                width: axis == Axis.vertical ? 100 : 0,
+                child: PositionedList(
+                  itemCount: 100,
+                  itemBuilder: (context, index) =>
+                      _item(context, index, axis: axis),
+                  itemPositionsNotifier: notifier,
+                  scrollDirection: axis,
+                  reverse: reverse,
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+          expect(_allFinite(published), isTrue, reason: '$published');
+          expect(notifier.itemPositions.value, isEmpty);
         });
 
         testWidgets('scrollTo(1) does not throw ($name)', (tester) async {
