@@ -190,6 +190,10 @@ These follow from how the list is built. No fix is planned yet.
 
 Found a bug? [Open an issue](https://github.com/drivecode-team/scrollex/issues).
 
+## Commercial support
+
+`scrollex` is maintained by [DriveCode](https://drivecode.ai), a Flutter studio. For commercial support, custom features or app development, [get in touch](https://drivecode.ai/#contact).
+
 ## License
 
 BSD-3-Clause. See [LICENSE](LICENSE).
