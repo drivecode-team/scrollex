@@ -421,4 +421,61 @@ void main() {
       expect(indexes.length, lessThanOrEqualTo(11), reason: '$indexes');
     });
   });
+
+  group('a PositionedList removed in the frame that scheduled a report', () {
+    // A scroll schedules a position report for the end of the frame; when the
+    // same frame removes the list, the report runs after the list is gone and
+    // its controller is detached. Reporting nothing and keeping the last
+    // report are both fine; reading the detached controller's position or
+    // writing to a disposed notifier is not.
+    testWidgets(
+      'neither throws nor publishes non-finite edges',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        final notifier = ItemPositionsNotifier();
+        addTearDown(notifier.itemPositions.dispose);
+        final published = <ItemPosition>[];
+        await pumpHosted(
+          tester,
+          PositionedList(
+            itemCount: 100,
+            itemBuilder: _item,
+            controller: controller,
+            itemPositionsNotifier: notifier,
+          ),
+        );
+        await tester.pump();
+        final beforeRemoval = notifier.itemPositions.value.toList();
+        expect(beforeRemoval, isNotEmpty);
+        notifier.itemPositions.addListener(
+          () => published.addAll(notifier.itemPositions.value),
+        );
+
+        controller.jumpTo(10 * _itemExtent);
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: PageStorage(
+              bucket: PageStorageBucket(),
+              child: const SizedBox(),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(controller.hasClients, isFalse);
+        expect(_allFinite(published), isTrue, reason: '$published');
+        expect(
+          notifier.itemPositions.value.toList(),
+          anyOf(isEmpty, equals(beforeRemoval)),
+        );
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      }),
+    );
+  });
 }
