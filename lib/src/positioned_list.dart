@@ -135,13 +135,18 @@ class _PositionedListState extends State<PositionedList> {
   final Key _centerKey = UniqueKey();
 
   final registeredElements = ValueNotifier<Set<Element>?>(null);
+
+  // Chosen once in initState and kept when the widget's controller changes, so
+  // the state disposes exactly the controller it created.
   late final ScrollController scrollController;
+  late final bool _ownsScrollController;
 
   bool updateScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    _ownsScrollController = widget.controller == null;
     scrollController = widget.controller ?? ScrollController();
     scrollController.addListener(_schedulePositionNotificationUpdate);
     _schedulePositionNotificationUpdate();
@@ -150,6 +155,8 @@ class _PositionedListState extends State<PositionedList> {
   @override
   void dispose() {
     scrollController.removeListener(_schedulePositionNotificationUpdate);
+    if (_ownsScrollController) scrollController.dispose();
+    registeredElements.dispose();
     super.dispose();
   }
 
@@ -304,6 +311,9 @@ class _PositionedListState extends State<PositionedList> {
     if (!updateScheduled) {
       updateScheduled = true;
       SchedulerBinding.instance.addPostFrameCallback((_) {
+        // The frame that scheduled the report can also remove the list, and
+        // the notifiers it reports to are disposed with it.
+        if (!mounted) return;
         final elements = registeredElements.value;
         if (elements == null) {
           updateScheduled = false;

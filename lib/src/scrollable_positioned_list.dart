@@ -368,15 +368,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     widget.scrollOffsetController?._attach(this);
     primary.itemPositionsNotifier.itemPositions.addListener(_updatePositions);
     secondary.itemPositionsNotifier.itemPositions.addListener(_updatePositions);
-    primary.scrollController.addListener(() {
-      final currentOffset = primary.scrollController.offset;
-      final offsetChange = currentOffset - previousOffset;
-      previousOffset = currentOffset;
-      if (!_isTransitioning |
-          (widget.scrollOffsetNotifier?.recordProgrammaticScrolls ?? false)) {
-        widget.scrollOffsetNotifier?.changeController.add(offsetChange);
-      }
-    });
+    primary.scrollController.addListener(_reportScrollOffsetChange);
   }
 
   @override
@@ -395,10 +387,14 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   @override
   void dispose() {
-    primary.itemPositionsNotifier.itemPositions
-        .removeListener(_updatePositions);
-    secondary.itemPositionsNotifier.itemPositions
-        .removeListener(_updatePositions);
+    for (final details in [primary, secondary]) {
+      details.itemPositionsNotifier.itemPositions
+          .removeListener(_updatePositions);
+      // The offset listener stays on the controller it was added to, which
+      // is the secondary's after the lists swap.
+      details.scrollController.removeListener(_reportScrollOffsetChange);
+      details.dispose();
+    }
     _animationController?.dispose();
     super.dispose();
   }
@@ -686,6 +682,16 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     }
     widget.itemPositionsNotifier?.itemPositions.value = itemPositions;
   }
+
+  void _reportScrollOffsetChange() {
+    final currentOffset = primary.scrollController.offset;
+    final offsetChange = currentOffset - previousOffset;
+    previousOffset = currentOffset;
+    if (!_isTransitioning |
+        (widget.scrollOffsetNotifier?.recordProgrammaticScrolls ?? false)) {
+      widget.scrollOffsetNotifier?.changeController.add(offsetChange);
+    }
+  }
 }
 
 class _ListDisplayDetails {
@@ -703,4 +709,9 @@ class _ListDisplayDetails {
   double alignment = 0;
 
   final Key key;
+
+  void dispose() {
+    itemPositionsNotifier.itemPositions.dispose();
+    scrollController.dispose();
+  }
 }
