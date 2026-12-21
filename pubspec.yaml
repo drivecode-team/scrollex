@@ -1,6 +1,6 @@
 name: scrollex
 description: "Maintained successor of scrollable_positioned_list: a list that jumps and scrolls to any item by index and reports which items are visible. Same API, no dependencies."
-version: 1.0.0
+version: 1.0.1
 homepage: https://drivecode.ai
 repository: https://github.com/drivecode-team/scrollex
 issue_tracker: https://github.com/drivecode-team/scrollex/issues
