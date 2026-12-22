@@ -136,7 +136,7 @@ Future<void> pumpList(WidgetTester tester, Widget list) async {
 /// never completes fails an expectation instead of hanging the test.
 class Outcome {
   Outcome(Future<void> future) {
-    future.then(
+    future.then<void>(
       (_) => completed = true,
       onError: (Object error) {
         this.error = error;
