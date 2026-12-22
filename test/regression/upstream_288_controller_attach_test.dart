@@ -2,14 +2,14 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-// google/flutter.widgets#288 (also #219, #317, #512): a controller could be
-// attached to one list only. A second list that took the controller while the
-// first was still mounted (Overlay, AnimatedSwitcher, a pushed route, a keyed
-// replacement) failed the '_scrollableListState == null' assertion, and the
-// first list detached the controller from the second when it left. A replaced
-// ScrollOffsetController was never attached at all. A controller drives the
-// list that took it most recently and falls back to the previous one when that
-// list leaves.
+// google/flutter.widgets#288 (also the fixes proposed in #317 and #512): a
+// controller could be attached to one list only. A second list that took the
+// controller while the first was still mounted (Overlay, AnimatedSwitcher, a
+// pushed route, a keyed replacement) failed the '_scrollableListState == null'
+// assertion, and the first list detached the controller from the second when it
+// left. A replaced ScrollOffsetController was never attached at all. A
+// controller drives the list that took it most recently and falls back to the
+// previous one when that list leaves.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

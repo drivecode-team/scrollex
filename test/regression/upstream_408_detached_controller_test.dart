@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-// google/flutter.widgets#408 (also #291, #70): a controller used while no list
-// had it failed with a null check error ("Null check operator used on a null
+// google/flutter.widgets#408 (also #291): a controller used while no list had
+// it failed with a null check error ("Null check operator used on a null
 // value") or, in debug builds, a bare assertion. It throws a StateError that
 // says what to do instead; ScrollOffsetController.animateScroll returns a
 // future that completes with it.
