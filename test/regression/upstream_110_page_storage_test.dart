@@ -4,7 +4,9 @@
 
 // google/flutter.widgets#110 and #514: the list required a PageStorage
 // ancestor and read whatever value another widget had stored under the same
-// PageStorageKey as its own position.
+// PageStorageKey as its own position. The other way round, a ListView that
+// later took the same key path read the list's ItemPosition as its scroll
+// offset and threw a type error.
 
 import 'dart:async';
 
@@ -519,5 +521,216 @@ void main() {
       },
       skip: true,
     );
+  });
+
+  group('ScrollablePositionedList and a ListView under the same key path', () {
+    const feed = PageStorageKey<String>('feed');
+
+    Widget host(PageStorageBucket bucket, Widget child) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: PageStorage(bucket: bucket, child: child),
+        );
+
+    Widget listView(ScrollController controller, {Key? key = feed}) =>
+        ListView.builder(
+          key: key,
+          controller: controller,
+          itemCount: 100,
+          itemBuilder: item,
+        );
+
+    Widget positionedList(
+      ItemPositionsListener positions, {
+      ItemScrollController? controller,
+      Key? key = feed,
+      int initialScrollIndex = 0,
+    }) =>
+        ScrollablePositionedList.builder(
+          key: key,
+          itemCount: 100,
+          itemBuilder: item,
+          initialScrollIndex: initialScrollIndex,
+          itemScrollController: controller,
+          itemPositionsListener: positions,
+        );
+
+    ScrollController newScrollController() {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      return controller;
+    }
+
+    testWidgets('a ListView that replaces the list starts at offset 0',
+        (tester) async {
+      setView(tester);
+      final bucket = PageStorageBucket();
+      final controller = ItemScrollController();
+      await tester.pumpWidget(
+        host(
+          bucket,
+          positionedList(
+            ItemPositionsListener.create(),
+            controller: controller,
+          ),
+        ),
+      );
+      controller.jumpTo(index: 10);
+      await tester.pump();
+
+      final scrollController = newScrollController();
+      await tester.pumpWidget(host(bucket, listView(scrollController)));
+
+      expect(tester.takeException(), isNull);
+      expect(scrollController.offset, 0);
+      expect(find.text('Item 0'), findsOneWidget);
+    });
+
+    testWidgets(
+        'a ListView that replaces the list under a keyed ancestor starts at '
+        'offset 0, and the list then restores its own index', (tester) async {
+      setView(tester);
+      final bucket = PageStorageBucket();
+      Widget page(Widget child) => host(
+            bucket,
+            KeyedSubtree(
+                key: const PageStorageKey<String>('tab'), child: child),
+          );
+      final controller = ItemScrollController();
+      await tester.pumpWidget(
+        page(
+          positionedList(
+            ItemPositionsListener.create(),
+            controller: controller,
+            key: null,
+          ),
+        ),
+      );
+      controller.jumpTo(index: 10);
+      await tester.pump();
+
+      final scrollController = newScrollController();
+      await tester.pumpWidget(page(listView(scrollController, key: null)));
+
+      expect(tester.takeException(), isNull);
+      expect(scrollController.offset, 0);
+
+      final positions = ItemPositionsListener.create();
+      await tester.pumpWidget(page(positionedList(positions, key: null)));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(leadingPosition(positions).index, 10);
+    });
+
+    testWidgets(
+        'a ListView and the list that take turns under the same key each '
+        'restore their own position', (tester) async {
+      setView(tester);
+      final bucket = PageStorageBucket();
+      final firstScrollController = newScrollController();
+      await tester.pumpWidget(host(bucket, listView(firstScrollController)));
+      firstScrollController.jumpTo(300);
+      await tester.pump();
+
+      final controller = ItemScrollController();
+      final firstPositions = ItemPositionsListener.create();
+      await tester.pumpWidget(
+        host(
+          bucket,
+          positionedList(
+            firstPositions,
+            controller: controller,
+            initialScrollIndex: 4,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(leadingPosition(firstPositions).index, 4);
+      controller.jumpTo(index: 10);
+      await tester.pump();
+
+      final secondScrollController = newScrollController();
+      await tester.pumpWidget(host(bucket, listView(secondScrollController)));
+
+      expect(tester.takeException(), isNull);
+      expect(secondScrollController.offset, 300);
+
+      final secondPositions = ItemPositionsListener.create();
+      await tester.pumpWidget(
+        host(bucket, positionedList(secondPositions, initialScrollIndex: 4)),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(leadingPosition(secondPositions).index, 10);
+    });
+
+    testWidgets(
+        'a list with no PageStorageKey on its path starts at '
+        'initialScrollIndex when it is created again', (tester) async {
+      setView(tester);
+      final bucket = PageStorageBucket();
+      final controller = ItemScrollController();
+      final firstPositions = ItemPositionsListener.create();
+      await tester.pumpWidget(
+        host(
+          bucket,
+          positionedList(
+            firstPositions,
+            controller: controller,
+            key: null,
+            initialScrollIndex: 5,
+          ),
+        ),
+      );
+      controller.jumpTo(index: 30);
+      await tester.pump();
+      expect(leadingPosition(firstPositions).index, 30);
+      await tester.pumpWidget(host(bucket, const SizedBox()));
+
+      final secondPositions = ItemPositionsListener.create();
+      await tester.pumpWidget(
+        host(
+          bucket,
+          positionedList(secondPositions, key: null, initialScrollIndex: 5),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(leadingPosition(secondPositions).index, 5);
+    });
+
+    testWidgets(
+        'a list whose PageStorageKey sits on an ancestor restores its '
+        'position', (tester) async {
+      setView(tester);
+      final bucket = PageStorageBucket();
+      Widget page(Widget child) => host(
+            bucket,
+            KeyedSubtree(
+                key: const PageStorageKey<String>('tab'), child: child),
+          );
+      final controller = ItemScrollController();
+      await tester.pumpWidget(
+        page(
+          positionedList(
+            ItemPositionsListener.create(),
+            controller: controller,
+            key: null,
+          ),
+        ),
+      );
+      controller.jumpTo(index: 40);
+      await tester.pump();
+      await tester.pumpWidget(page(const SizedBox()));
+
+      final positions = ItemPositionsListener.create();
+      await tester.pumpWidget(page(positionedList(positions, key: null)));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(leadingPosition(positions).index, 40);
+    });
   });
 }

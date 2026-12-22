@@ -97,18 +97,13 @@ class _ScrollablePositionedListPageState
                 child: list(orientation),
               ),
               positionsView,
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Column(
                 children: <Widget>[
-                  Column(
-                    children: <Widget>[
-                      scrollControlButtons,
-                      scrollOffsetControlButtons,
-                      const SizedBox(height: 10),
-                      jumpControlButtons,
-                      alignmentControl,
-                    ],
-                  ),
+                  scrollControlButtons,
+                  scrollOffsetControlButtons,
+                  const SizedBox(height: 10),
+                  jumpControlButtons,
+                  alignmentControl,
                 ],
               )
             ],
@@ -117,7 +112,7 @@ class _ScrollablePositionedListPageState
       );
 
   Widget get alignmentControl => Row(
-        mainAxisSize: MainAxisSize.max,
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           const Text('Alignment: '),
           SizedBox(
@@ -190,7 +185,9 @@ class _ScrollablePositionedListPageState
         },
       );
 
-  Widget get scrollControlButtons => Row(
+  Widget get scrollControlButtons => Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
           const Text('scroll to'),
           scrollItemButton(0),
@@ -202,7 +199,9 @@ class _ScrollablePositionedListPageState
         ],
       );
 
-  Widget get scrollOffsetControlButtons => Row(
+  Widget get scrollOffsetControlButtons => Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
           const Text('scroll by'),
           scrollOffsetButton(-1000),
@@ -214,7 +213,9 @@ class _ScrollablePositionedListPageState
         ],
       );
 
-  Widget get jumpControlButtons => Row(
+  Widget get jumpControlButtons => Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
           const Text('jump to'),
           jumpButton(0),

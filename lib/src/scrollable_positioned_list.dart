@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import '../scrollable_positioned_list.dart';
@@ -32,10 +33,11 @@ const int _screenScrollCount = 2;
 /// The [scrollOffsetListener] can be used to get updates about scroll position
 /// changes.
 ///
-/// When there is a [PageStorage] ancestor, the list saves its first visible
-/// item there and restores it when the list is created again, for example
-/// after switching back to a tab. Without one, the list works the same but
-/// always starts at [initialScrollIndex].
+/// When there is a [PageStorage] ancestor and a [PageStorageKey] on the list
+/// or one of its ancestors, the list saves its first visible item there and
+/// restores it when the list is created again, for example after switching
+/// back to a tab. Otherwise the list works the same but always starts at
+/// [initialScrollIndex].
 ///
 /// All other parameters are the same as specified in [ListView].
 class ScrollablePositionedList extends StatefulWidget {
@@ -357,7 +359,11 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   @override
   void initState() {
     super.initState();
-    final storedPosition = PageStorage.maybeOf(context)?.readState(context);
+    final storageIdentifier = _PositionStorageIdentifier.maybeOf(context);
+    final storedPosition = storageIdentifier == null
+        ? null
+        : PageStorage.maybeOf(context)
+            ?.readState(context, identifier: storageIdentifier);
     final initialPosition =
         storedPosition is ItemPosition ? storedPosition : null;
     primary.target =
@@ -368,15 +374,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     widget.scrollOffsetController?._attach(this);
     primary.itemPositionsNotifier.itemPositions.addListener(_updatePositions);
     secondary.itemPositionsNotifier.itemPositions.addListener(_updatePositions);
-    primary.scrollController.addListener(() {
-      final currentOffset = primary.scrollController.offset;
-      final offsetChange = currentOffset - previousOffset;
-      previousOffset = currentOffset;
-      if (!_isTransitioning |
-          (widget.scrollOffsetNotifier?.recordProgrammaticScrolls ?? false)) {
-        widget.scrollOffsetNotifier?.changeController.add(offsetChange);
-      }
-    });
+    primary.scrollController.addListener(_reportScrollOffsetChange);
   }
 
   @override
@@ -395,10 +393,14 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   @override
   void dispose() {
-    primary.itemPositionsNotifier.itemPositions
-        .removeListener(_updatePositions);
-    secondary.itemPositionsNotifier.itemPositions
-        .removeListener(_updatePositions);
+    for (final details in [primary, secondary]) {
+      details.itemPositionsNotifier.itemPositions
+          .removeListener(_updatePositions);
+      // The offset listener stays on the controller it was added to, which
+      // is the secondary's after the lists swap.
+      details.scrollController.removeListener(_reportScrollOffsetChange);
+      details.dispose();
+    }
     _animationController?.dispose();
     super.dispose();
   }
@@ -676,15 +678,29 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
           .toList()
         ..sort((a, b) => a.index.compareTo(b.index)),
     );
-    if (itemPositions.isNotEmpty) {
+    final storageIdentifier = itemPositions.isEmpty
+        ? null
+        : _PositionStorageIdentifier.maybeOf(context);
+    if (storageIdentifier != null) {
       PageStorage.maybeOf(context)?.writeState(
           context,
           itemPositions.reduce((value, element) =>
               value.itemLeadingEdge < element.itemLeadingEdge
                   ? value
-                  : element));
+                  : element),
+          identifier: storageIdentifier);
     }
     widget.itemPositionsNotifier?.itemPositions.value = itemPositions;
+  }
+
+  void _reportScrollOffsetChange() {
+    final currentOffset = primary.scrollController.offset;
+    final offsetChange = currentOffset - previousOffset;
+    previousOffset = currentOffset;
+    if (!_isTransitioning |
+        (widget.scrollOffsetNotifier?.recordProgrammaticScrolls ?? false)) {
+      widget.scrollOffsetNotifier?.changeController.add(offsetChange);
+    }
   }
 }
 
@@ -703,4 +719,43 @@ class _ListDisplayDetails {
   double alignment = 0;
 
   final Key key;
+
+  void dispose() {
+    itemPositionsNotifier.itemPositions.dispose();
+    scrollController.dispose();
+  }
+}
+
+// The key path under which the list keeps its position in [PageStorage]: the
+// [PageStorageKey]s that [PageStorageBucket] would collect for the context.
+// A [ListView] stores its scroll offset under the same keys, so the list uses
+// its own identifier type to keep the two values apart.
+@immutable
+class _PositionStorageIdentifier {
+  const _PositionStorageIdentifier(this.keys);
+
+  // Returns null when no [PageStorageKey] is on the path, where
+  // [PageStorageBucket] does not store a value for the context either.
+  static _PositionStorageIdentifier? maybeOf(BuildContext context) {
+    final keys = <PageStorageKey<dynamic>>[];
+    bool addKey(Widget widget) {
+      final key = widget.key;
+      if (key is PageStorageKey) keys.add(key);
+      return widget is! PageStorage;
+    }
+
+    if (addKey(context.widget)) {
+      context.visitAncestorElements((element) => addKey(element.widget));
+    }
+    return keys.isEmpty ? null : _PositionStorageIdentifier(keys);
+  }
+
+  final List<PageStorageKey<dynamic>> keys;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PositionStorageIdentifier && listEquals(other.keys, keys);
+
+  @override
+  int get hashCode => Object.hashAll(keys);
 }

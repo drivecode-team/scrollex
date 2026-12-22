@@ -1,6 +1,6 @@
 name: scrollex
 description: "Maintained successor of scrollable_positioned_list: a list that jumps and scrolls to any item by index and reports which items are visible. Same API, no dependencies."
-version: 1.0.0
+version: 1.0.1
 homepage: https://drivecode.ai
 repository: https://github.com/drivecode-team/scrollex
 issue_tracker: https://github.com/drivecode-team/scrollex/issues
@@ -23,4 +23,5 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  leak_tracker_flutter_testing: ">=3.0.8 <4.0.0"
   lints: ">=5.1.0 <7.0.0"

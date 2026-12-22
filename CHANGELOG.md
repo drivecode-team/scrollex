@@ -1,3 +1,9 @@
+## 1.0.1 – 2026-12-22
+
+### Fixed
+- The list disposes the scroll controllers and notifiers it creates when it is removed, so widget tests with leak tracking turned on no longer report them. Leak tracking still reports an `ItemPositionsListener` that you create, because it has no `dispose` method yet.
+- A `ListView` or another scroll view under the same `PageStorageKey` as the list no longer throws a type error when it restores its offset. The list now saves its position separately, so each widget restores its own position. As before, the list saves nothing when there is no `PageStorageKey` on it or above it.
+
 ## 1.0.0 – 2026-12-15
 
 ### Added
