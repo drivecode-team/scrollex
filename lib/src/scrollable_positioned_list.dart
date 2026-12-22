@@ -429,64 +429,18 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
           onPointerDown: (_) => _stopScroll(canceled: true),
           child: Stack(
             children: <Widget>[
-              PostMountCallback(
-                key: primary.key,
-                callback: startAnimationCallback,
-                child: FadeTransition(
-                  opacity: ReverseAnimation(opacity),
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (_) => _isTransitioning,
-                    child: PositionedList(
-                      itemBuilder: widget.itemBuilder,
-                      separatorBuilder: widget.separatorBuilder,
-                      itemCount: widget.itemCount,
-                      positionedIndex: primary.target,
-                      controller: primary.scrollController,
-                      itemPositionsNotifier: primary.itemPositionsNotifier,
-                      scrollDirection: widget.scrollDirection,
-                      reverse: widget.reverse,
-                      cacheExtent: cacheExtent,
-                      alignment: primary.alignment,
-                      physics: widget.physics,
-                      shrinkWrap: widget.shrinkWrap,
-                      addSemanticIndexes: widget.addSemanticIndexes,
-                      semanticChildCount: widget.semanticChildCount,
-                      padding: widget.padding,
-                      addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
-                      addRepaintBoundaries: widget.addRepaintBoundaries,
-                    ),
-                  ),
-                ),
+              _buildPositionedList(
+                primary,
+                cacheExtent: cacheExtent,
+                opacity: ReverseAnimation(opacity),
+                onNotification: (_) => _isTransitioning,
               ),
               if (_isTransitioning)
-                PostMountCallback(
-                  key: secondary.key,
-                  callback: startAnimationCallback,
-                  child: FadeTransition(
-                    opacity: opacity,
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (_) => false,
-                      child: PositionedList(
-                        itemBuilder: widget.itemBuilder,
-                        separatorBuilder: widget.separatorBuilder,
-                        itemCount: widget.itemCount,
-                        itemPositionsNotifier: secondary.itemPositionsNotifier,
-                        positionedIndex: secondary.target,
-                        controller: secondary.scrollController,
-                        scrollDirection: widget.scrollDirection,
-                        reverse: widget.reverse,
-                        cacheExtent: cacheExtent,
-                        alignment: secondary.alignment,
-                        physics: widget.physics,
-                        shrinkWrap: widget.shrinkWrap,
-                        addSemanticIndexes: widget.addSemanticIndexes,
-                        semanticChildCount: widget.semanticChildCount,
-                        padding: widget.padding,
-                        addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
-                        addRepaintBoundaries: widget.addRepaintBoundaries,
-                      ),
-                    ),
-                  ),
+                _buildPositionedList(
+                  secondary,
+                  cacheExtent: cacheExtent,
+                  opacity: opacity,
+                  onNotification: (_) => false,
                 ),
             ],
           ),
@@ -494,6 +448,42 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       },
     );
   }
+
+  Widget _buildPositionedList(
+    _ListDisplayDetails details, {
+    required double cacheExtent,
+    required Animation<double> opacity,
+    required NotificationListenerCallback<ScrollNotification> onNotification,
+  }) =>
+      PostMountCallback(
+        key: details.key,
+        callback: startAnimationCallback,
+        child: FadeTransition(
+          opacity: opacity,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: onNotification,
+            child: PositionedList(
+              itemBuilder: widget.itemBuilder,
+              separatorBuilder: widget.separatorBuilder,
+              itemCount: widget.itemCount,
+              positionedIndex: details.target,
+              controller: details.scrollController,
+              itemPositionsNotifier: details.itemPositionsNotifier,
+              scrollDirection: widget.scrollDirection,
+              reverse: widget.reverse,
+              cacheExtent: cacheExtent,
+              alignment: details.alignment,
+              physics: widget.physics,
+              shrinkWrap: widget.shrinkWrap,
+              addSemanticIndexes: widget.addSemanticIndexes,
+              semanticChildCount: widget.semanticChildCount,
+              padding: widget.padding,
+              addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
+              addRepaintBoundaries: widget.addRepaintBoundaries,
+            ),
+          ),
+        ),
+      );
 
   double _cacheExtent(BoxConstraints constraints) => max(
         (widget.scrollDirection == Axis.vertical
