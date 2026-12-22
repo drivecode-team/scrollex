@@ -203,10 +203,15 @@ class ScrollablePositionedList extends StatefulWidget {
 class ItemScrollController {
   /// Whether any ScrollablePositionedList objects are attached to this object.
   ///
-  /// If `false`, then [jumpTo] and [scrollTo] must not be called.
-  bool get isAttached => _scrollableListState != null;
+  /// If `false`, then [jumpTo] and [scrollTo] must not be called. If several
+  /// mounted lists use this controller, it drives the one that started using
+  /// it most recently.
+  bool get isAttached => _attachedLists.isNotEmpty;
 
-  _ScrollablePositionedListState? _scrollableListState;
+  final _attachedLists = _AttachedLists();
+
+  _ScrollablePositionedListState? get _scrollableListState =>
+      _attachedLists.current;
 
   /// Immediately, without animation, reconfigure the list so that the item at
   /// [index]'s leading edge is at the given [alignment].
@@ -276,14 +281,11 @@ class ItemScrollController {
     );
   }
 
-  void _attach(_ScrollablePositionedListState scrollableListState) {
-    assert(_scrollableListState == null);
-    _scrollableListState = scrollableListState;
-  }
+  void _attach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.attach(scrollableListState);
 
-  void _detach() {
-    _scrollableListState = null;
-  }
+  void _detach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.detach(scrollableListState);
 }
 
 /// Controller to scroll a certain number of pixels relative to the current
@@ -325,16 +327,35 @@ class ScrollOffsetController {
     );
   }
 
-  _ScrollablePositionedListState? _scrollableListState;
+  final _attachedLists = _AttachedLists();
 
-  void _attach(_ScrollablePositionedListState scrollableListState) {
-    assert(_scrollableListState == null);
-    _scrollableListState = scrollableListState;
-  }
+  _ScrollablePositionedListState? get _scrollableListState =>
+      _attachedLists.current;
 
-  void _detach() {
-    _scrollableListState = null;
-  }
+  void _attach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.attach(scrollableListState);
+
+  void _detach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.detach(scrollableListState);
+}
+
+// The lists that use a controller, oldest first. A list that replaces another
+// one (a keyed swap, an AnimatedSwitcher, an Overlay entry, a pushed route)
+// attaches before the old one deactivates, so the controller drives the most
+// recent list and returns to the previous one when the most recent one leaves.
+class _AttachedLists {
+  final _states = <_ScrollablePositionedListState>[];
+
+  bool get isNotEmpty => _states.isNotEmpty;
+
+  _ScrollablePositionedListState? get current =>
+      _states.isEmpty ? null : _states.last;
+
+  void attach(_ScrollablePositionedListState state) => _states
+    ..remove(state)
+    ..add(state);
+
+  void detach(_ScrollablePositionedListState state) => _states.remove(state);
 }
 
 class _ScrollablePositionedListState extends State<ScrollablePositionedList>
@@ -386,8 +407,8 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   @override
   void deactivate() {
-    widget.itemScrollController?._detach();
-    widget.scrollOffsetController?._detach();
+    widget.itemScrollController?._detach(this);
+    widget.scrollOffsetController?._detach(this);
     super.deactivate();
   }
 
@@ -408,12 +429,15 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   @override
   void didUpdateWidget(ScrollablePositionedList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.itemScrollController?._scrollableListState == this) {
-      oldWidget.itemScrollController?._detach();
-    }
-    if (widget.itemScrollController?._scrollableListState != this) {
-      widget.itemScrollController?._detach();
+    if (!identical(
+        oldWidget.itemScrollController, widget.itemScrollController)) {
+      oldWidget.itemScrollController?._detach(this);
       widget.itemScrollController?._attach(this);
+    }
+    if (!identical(
+        oldWidget.scrollOffsetController, widget.scrollOffsetController)) {
+      oldWidget.scrollOffsetController?._detach(this);
+      widget.scrollOffsetController?._attach(this);
     }
 
     primary.target = _clampIndex(primary.target);
