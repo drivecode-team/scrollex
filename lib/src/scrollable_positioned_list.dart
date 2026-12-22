@@ -267,8 +267,8 @@ class ItemScrollController {
   ///
   /// The returned future completes when the scroll ends, when it is
   /// interrupted (by a touch, [jumpTo] or a newer [scrollTo]) or when the list
-  /// is removed. It never completes with an error. When calls overlap, the
-  /// latest one decides where the list stops.
+  /// is removed. It never completes with an error. When [scrollTo] calls
+  /// overlap, the latest one decides where the list stops.
   ///
   /// Throws a [StateError] if [isAttached] is false.
   Future<void> scrollTo({
@@ -682,13 +682,17 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
                       primary.scrollController.position.viewportDimension -
                   alignment *
                       secondary.scrollController.position.viewportDimension));
+          // Scroll notifications reach ancestors synchronously, and a listener
+          // there may already have stopped this scroll with a newer call.
+          if (!identical(_farScroll, farScroll)) return;
 
-          farScroll.start.complete(primary.scrollController.animateTo(
+          final primaryScroll = primary.scrollController.animateTo(
               primary.scrollController.offset + direction * scrollAmount,
               duration: duration,
-              curve: curve));
-          farScroll.end.complete(secondary.scrollController
-              .animateTo(0, duration: duration, curve: curve));
+              curve: curve);
+          final secondaryScroll = secondary.scrollController
+              .animateTo(0, duration: duration, curve: curve);
+          farScroll.complete(primaryScroll, secondaryScroll);
         });
       };
       setState(() {
@@ -809,9 +813,9 @@ class _FarScroll {
 
   bool get isStarted => start.isCompleted;
 
-  void complete() {
-    if (!start.isCompleted) start.complete();
-    if (!end.isCompleted) end.complete();
+  void complete([Future<void>? primaryScroll, Future<void>? secondaryScroll]) {
+    if (!start.isCompleted) start.complete(primaryScroll);
+    if (!end.isCompleted) end.complete(secondaryScroll);
   }
 }
 

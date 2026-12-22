@@ -2,12 +2,13 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-// google/flutter.widgets#171 (also #408, #70, #196): a far scrollTo that was
-// interrupted before its cross-fade started (by another scrollTo or a jumpTo
-// in the same frame, a touch, or the list being removed) returned a future
-// that never completed, and a scrollTo deferred to the next frame started even
-// when a later call had replaced it. Every scrollTo future completes normally,
-// exactly once, and the latest call decides where the list ends.
+// google/flutter.widgets#171 (also #408 and #70; the #196 cases are guards):
+// a far scrollTo that was interrupted before its cross-fade started (by
+// another scrollTo or a jumpTo in the same frame, a touch, or the list being
+// removed) returned a future that never completed, and a scrollTo deferred to
+// the next frame started even when a later call had replaced it. Every
+// scrollTo future completes normally, exactly once, and the latest call
+// decides where the list ends.
 
 import 'dart:async';
 
@@ -579,6 +580,111 @@ void main() {
         expect(updates, isNotEmpty);
         await pumpFor(tester);
         expect(tester.takeException(), isNull);
+      },
+      variant: bothPhysics,
+    );
+  });
+
+  // The cross-fade starts with a jump of the second list, whose scroll
+  // notifications reach ancestors synchronously. A listener that reacts with a
+  // new call stops the far scroll from inside the code that starts it.
+  group(
+      'a call from an ancestor notification listener as the cross-fade starts',
+      () {
+    Future<void> reactOnce<T extends ScrollNotification>(
+      WidgetTester tester, {
+      required void Function(ItemScrollController controller) react,
+      required List<Outcome> outcomes,
+      required ItemPositionsListener positions,
+    }) async {
+      final controller = ItemScrollController();
+      var armed = false;
+      var reacted = false;
+      await pumpList(
+        tester,
+        NotificationListener<T>(
+          onNotification: (notification) {
+            if (armed && !reacted) {
+              reacted = true;
+              react(controller);
+            }
+            return false;
+          },
+          child: list(
+            itemScrollController: controller,
+            itemPositionsListener: positions,
+          ),
+        ),
+      );
+      armed = true;
+      outcomes.add(
+        Outcome(controller.scrollTo(index: 300, duration: scrollDuration)),
+      );
+      await pumpFor(tester);
+      expect(reacted, isTrue, reason: 'the listener saw a notification');
+    }
+
+    testWidgets(
+      'jumpTo on the first ScrollEndNotification: no error, every future '
+      'completes and the jump wins',
+      (tester) async {
+        final positions = ItemPositionsListener.create();
+        final outcomes = <Outcome>[];
+        await reactOnce<ScrollEndNotification>(
+          tester,
+          react: (controller) => controller.jumpTo(index: 50),
+          outcomes: outcomes,
+          positions: positions,
+        );
+
+        expect(tester.takeException(), isNull);
+        expect([for (final outcome in outcomes) outcome.completed], [true]);
+        expectAtLeadingEdge(positions, 50);
+      },
+      variant: bothPhysics,
+    );
+
+    testWidgets(
+      'scrollTo on the first ScrollEndNotification: no error, every future '
+      'completes and the newer scroll wins',
+      (tester) async {
+        final positions = ItemPositionsListener.create();
+        final outcomes = <Outcome>[];
+        await reactOnce<ScrollEndNotification>(
+          tester,
+          react: (controller) => outcomes.add(
+            Outcome(controller.scrollTo(index: 40, duration: scrollDuration)),
+          ),
+          outcomes: outcomes,
+          positions: positions,
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(
+          [for (final outcome in outcomes) outcome.completed],
+          [true, true],
+        );
+        expectAtLeadingEdge(positions, 40);
+      },
+      variant: bothPhysics,
+    );
+
+    testWidgets(
+      'jumpTo on the first ScrollStartNotification: no error, every future '
+      'completes and the jump wins',
+      (tester) async {
+        final positions = ItemPositionsListener.create();
+        final outcomes = <Outcome>[];
+        await reactOnce<ScrollStartNotification>(
+          tester,
+          react: (controller) => controller.jumpTo(index: 50),
+          outcomes: outcomes,
+          positions: positions,
+        );
+
+        expect(tester.takeException(), isNull);
+        expect([for (final outcome in outcomes) outcome.completed], [true]);
+        expectAtLeadingEdge(positions, 50);
       },
       variant: bothPhysics,
     );
