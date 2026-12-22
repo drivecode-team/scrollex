@@ -1,3 +1,10 @@
+## 1.0.2 – 2026-12-22
+
+### Fixed
+- The future of `scrollTo` always completes, without an error, also when the scroll is interrupted by a touch, `jumpTo` or another `scrollTo`, or when the list is removed. When `scrollTo` calls overlap, the latest one decides where the list stops. Before, the future could wait forever and the list could stop at an earlier target ([google/flutter.widgets#171](https://github.com/google/flutter.widgets/issues/171), [google/flutter.widgets#70](https://github.com/google/flutter.widgets/issues/70)).
+- An `ItemScrollController` or `ScrollOffsetController` drives the most recent list that uses it, also while the previous list is still mounted: in an `Overlay`, in an `AnimatedSwitcher`, after a `Navigator` push and pop, after a keyed swap and in nested lists. When that list leaves, the controller drives the previous one again. Before, debug builds failed the `'_scrollableListState == null'` assertion and release builds detached the controller without a warning. A `ScrollOffsetController` replaced on rebuild is now attached to the list ([google/flutter.widgets#288](https://github.com/google/flutter.widgets/issues/288)). Thanks to the fixes proposed in [google/flutter.widgets#317](https://github.com/google/flutter.widgets/pull/317) (ioprea) and [google/flutter.widgets#512](https://github.com/google/flutter.widgets/pull/512) (hwkim1127).
+- `jumpTo` and `scrollTo` called while `isAttached` is false throw a `StateError` that names `isAttached`, instead of a null check error or an assertion. `ScrollOffsetController.animateScroll` without a list returns a future that completes with a `StateError` ([google/flutter.widgets#408](https://github.com/google/flutter.widgets/issues/408), [google/flutter.widgets#291](https://github.com/google/flutter.widgets/issues/291)).
+
 ## 1.0.1 – 2026-12-22
 
 ### Fixed
