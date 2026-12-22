@@ -319,11 +319,9 @@ class _PositionedListState extends State<PositionedList> {
           updateScheduled = false;
           return;
         }
-        // A detached list or one collapsed to no size has no positions to
-        // report, and dividing by its extent would give NaN or infinite edges.
-        final viewportDimension = scrollController.hasClients
-            ? scrollController.position.viewportDimension
-            : 0.0;
+        // A list collapsed to no size has no positions to report, and dividing
+        // by its extent would give NaN or infinite edges.
+        final viewportDimension = scrollController.position.viewportDimension;
         if (!viewportDimension.isFinite || viewportDimension <= 0) {
           widget.itemPositionsNotifier?.itemPositions.value = const [];
           updateScheduled = false;

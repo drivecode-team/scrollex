@@ -425,11 +425,10 @@ void main() {
   group('a PositionedList removed in the frame that scheduled a report', () {
     // A scroll schedules a position report for the end of the frame; when the
     // same frame removes the list, the report runs after the list is gone and
-    // its controller is detached. Reporting nothing and keeping the last
-    // report are both fine; reading the detached controller's position or
-    // writing to a disposed notifier is not.
+    // its controller is detached. The report is skipped: reading the detached
+    // controller's position or writing to a disposed notifier would throw.
     testWidgets(
-      'neither throws nor publishes non-finite edges',
+      'skips the report and keeps the last positions',
       (tester) async {
         final controller = ScrollController();
         addTearDown(controller.dispose);
@@ -466,11 +465,8 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(controller.hasClients, isFalse);
-        expect(_allFinite(published), isTrue, reason: '$published');
-        expect(
-          notifier.itemPositions.value.toList(),
-          anyOf(isEmpty, equals(beforeRemoval)),
-        );
+        expect(published, isEmpty);
+        expect(notifier.itemPositions.value.toList(), equals(beforeRemoval));
       },
       variant: const TargetPlatformVariant({
         TargetPlatform.iOS,

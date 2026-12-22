@@ -1128,7 +1128,7 @@ void main() {
     var itemFinder = find.text('Item 300');
     expect(itemFinder, findsOneWidget);
     expect(tester.getTopLeft(itemFinder).dy, 0);
-  }, skip: true);
+  });
 
   testWidgets(
       'Jump to 400 at bottom, manually scroll, scroll to 100 at bottom and back',

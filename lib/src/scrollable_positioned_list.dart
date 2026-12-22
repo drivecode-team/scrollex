@@ -203,10 +203,15 @@ class ScrollablePositionedList extends StatefulWidget {
 class ItemScrollController {
   /// Whether any ScrollablePositionedList objects are attached to this object.
   ///
-  /// If `false`, then [jumpTo] and [scrollTo] must not be called.
-  bool get isAttached => _scrollableListState != null;
+  /// If `false`, then [jumpTo] and [scrollTo] must not be called. If several
+  /// mounted lists use this controller, it drives the one that started using
+  /// it most recently.
+  bool get isAttached => _attachedLists.isNotEmpty;
 
-  _ScrollablePositionedListState? _scrollableListState;
+  final _attachedLists = _AttachedLists();
+
+  _ScrollablePositionedListState? get _scrollableListState =>
+      _attachedLists.current;
 
   /// Immediately, without animation, reconfigure the list so that the item at
   /// [index]'s leading edge is at the given [alignment].
@@ -228,8 +233,10 @@ class ItemScrollController {
   /// An [index] outside the list is clamped to the nearest item: below 0 to
   /// the first item, past the end to the last one. On an empty list the target
   /// is 0.
+  ///
+  /// Throws a [StateError] if [isAttached] is false.
   void jumpTo({required int index, double alignment = 0}) {
-    _scrollableListState!._jumpTo(index: index, alignment: alignment);
+    _attachedState('jumpTo')._jumpTo(index: index, alignment: alignment);
   }
 
   /// Animate the list over [duration] using the given [curve] such that the
@@ -257,6 +264,13 @@ class ItemScrollController {
   /// [opacityAnimationWeights] to `[20, 20, 60]`.
   ///
   /// See [TweenSequenceItem.weight] for more info.
+  ///
+  /// The returned future completes when the scroll ends, when it is
+  /// interrupted (by a touch, [jumpTo] or a newer [scrollTo]) or when the list
+  /// is removed. It never completes with an error. When [scrollTo] calls
+  /// overlap, the latest one decides where the list stops.
+  ///
+  /// Throws a [StateError] if [isAttached] is false.
   Future<void> scrollTo({
     required int index,
     double alignment = 0,
@@ -264,10 +278,10 @@ class ItemScrollController {
     Curve curve = Curves.linear,
     List<double> opacityAnimationWeights = const [40, 20, 40],
   }) {
-    assert(_scrollableListState != null);
+    final scrollableListState = _attachedState('scrollTo');
     assert(opacityAnimationWeights.length == 3);
     assert(duration > Duration.zero);
-    return _scrollableListState!._scrollTo(
+    return scrollableListState._scrollTo(
       index: index,
       alignment: alignment,
       duration: duration,
@@ -276,14 +290,24 @@ class ItemScrollController {
     );
   }
 
-  void _attach(_ScrollablePositionedListState scrollableListState) {
-    assert(_scrollableListState == null);
-    _scrollableListState = scrollableListState;
-  }
+  // A call made before the list is built, for example from a parent's
+  // initState (google/flutter.widgets#291), gets an error that says what to
+  // do instead of a null check failure.
+  _ScrollablePositionedListState _attachedState(String method) =>
+      _scrollableListState ??
+      (throw StateError(
+        'ItemScrollController.$method was called while no '
+        'ScrollablePositionedList uses this controller (isAttached is false). '
+        'Pass the controller to a mounted list and call $method after the '
+        'first frame, for example from a post-frame callback, or check '
+        'isAttached first.',
+      ));
 
-  void _detach() {
-    _scrollableListState = null;
-  }
+  void _attach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.attach(scrollableListState);
+
+  void _detach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.detach(scrollableListState);
 }
 
 /// Controller to scroll a certain number of pixels relative to the current
@@ -311,30 +335,57 @@ class ScrollOffsetController {
   ///
   /// Must only be called while this controller is attached, that is, passed as
   /// [ScrollablePositionedList.scrollOffsetController] to a mounted list.
+  /// Otherwise the returned future completes with a [StateError].
   Future<void> animateScroll(
       {required double offset,
       required Duration duration,
       Curve curve = Curves.linear}) async {
-    final currentPosition =
-        _scrollableListState!.primary.scrollController.offset;
+    final scrollableListState = _scrollableListState;
+    if (scrollableListState == null) {
+      throw StateError(
+        'ScrollOffsetController.animateScroll was called while no '
+        'ScrollablePositionedList uses this controller. Pass it as '
+        'scrollOffsetController to a mounted list first.',
+      );
+    }
+    final currentPosition = scrollableListState.primary.scrollController.offset;
     final newPosition = currentPosition + offset;
-    await _scrollableListState!.primary.scrollController.animateTo(
+    await scrollableListState.primary.scrollController.animateTo(
       newPosition,
       duration: duration,
       curve: curve,
     );
   }
 
-  _ScrollablePositionedListState? _scrollableListState;
+  final _attachedLists = _AttachedLists();
 
-  void _attach(_ScrollablePositionedListState scrollableListState) {
-    assert(_scrollableListState == null);
-    _scrollableListState = scrollableListState;
-  }
+  _ScrollablePositionedListState? get _scrollableListState =>
+      _attachedLists.current;
 
-  void _detach() {
-    _scrollableListState = null;
-  }
+  void _attach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.attach(scrollableListState);
+
+  void _detach(_ScrollablePositionedListState scrollableListState) =>
+      _attachedLists.detach(scrollableListState);
+}
+
+// The lists that use a controller, oldest first. A list that replaces another
+// one (a keyed swap, an AnimatedSwitcher, an Overlay entry, a pushed route)
+// attaches before the old one deactivates, so the controller drives the most
+// recent list and returns to the previous one when the most recent one leaves.
+class _AttachedLists {
+  final _states = <_ScrollablePositionedListState>[];
+
+  bool get isNotEmpty => _states.isNotEmpty;
+
+  _ScrollablePositionedListState? get current =>
+      _states.isEmpty ? null : _states.last;
+
+  void attach(_ScrollablePositionedListState state) => _states
+    ..remove(state)
+    ..add(state);
+
+  void detach(_ScrollablePositionedListState state) => _states.remove(state);
 }
 
 class _ScrollablePositionedListState extends State<ScrollablePositionedList>
@@ -351,6 +402,17 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   void Function() startAnimationCallback = () {};
 
   bool _isTransitioning = false;
+
+  // Whether the last build included the secondary list. While its element is
+  // in the tree, a new far scroll cannot start: the element is kept, so its
+  // PostMountCallback does not run again.
+  bool _secondaryBuilt = false;
+
+  // Incremented by every jumpTo and scrollTo, so that a scroll started after
+  // a frame can tell whether a newer call replaced it.
+  int _latestRequest = 0;
+
+  _FarScroll? _farScroll;
 
   AnimationController? _animationController;
 
@@ -386,13 +448,15 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   @override
   void deactivate() {
-    widget.itemScrollController?._detach();
-    widget.scrollOffsetController?._detach();
+    widget.itemScrollController?._detach(this);
+    widget.scrollOffsetController?._detach(this);
     super.deactivate();
   }
 
   @override
   void dispose() {
+    _farScroll?.complete();
+    _farScroll = null;
     for (final details in [primary, secondary]) {
       details.itemPositionsNotifier.itemPositions
           .removeListener(_updatePositions);
@@ -408,12 +472,15 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   @override
   void didUpdateWidget(ScrollablePositionedList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.itemScrollController?._scrollableListState == this) {
-      oldWidget.itemScrollController?._detach();
-    }
-    if (widget.itemScrollController?._scrollableListState != this) {
-      widget.itemScrollController?._detach();
+    if (!identical(
+        oldWidget.itemScrollController, widget.itemScrollController)) {
+      oldWidget.itemScrollController?._detach(this);
       widget.itemScrollController?._attach(this);
+    }
+    if (!identical(
+        oldWidget.scrollOffsetController, widget.scrollOffsetController)) {
+      oldWidget.scrollOffsetController?._detach(this);
+      widget.scrollOffsetController?._attach(this);
     }
 
     primary.target = _clampIndex(primary.target);
@@ -425,68 +492,23 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     return LayoutBuilder(
       builder: (context, constraints) {
         final cacheExtent = _cacheExtent(constraints);
+        _secondaryBuilt = _isTransitioning;
         return Listener(
           onPointerDown: (_) => _stopScroll(canceled: true),
           child: Stack(
             children: <Widget>[
-              PostMountCallback(
-                key: primary.key,
-                callback: startAnimationCallback,
-                child: FadeTransition(
-                  opacity: ReverseAnimation(opacity),
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (_) => _isTransitioning,
-                    child: PositionedList(
-                      itemBuilder: widget.itemBuilder,
-                      separatorBuilder: widget.separatorBuilder,
-                      itemCount: widget.itemCount,
-                      positionedIndex: primary.target,
-                      controller: primary.scrollController,
-                      itemPositionsNotifier: primary.itemPositionsNotifier,
-                      scrollDirection: widget.scrollDirection,
-                      reverse: widget.reverse,
-                      cacheExtent: cacheExtent,
-                      alignment: primary.alignment,
-                      physics: widget.physics,
-                      shrinkWrap: widget.shrinkWrap,
-                      addSemanticIndexes: widget.addSemanticIndexes,
-                      semanticChildCount: widget.semanticChildCount,
-                      padding: widget.padding,
-                      addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
-                      addRepaintBoundaries: widget.addRepaintBoundaries,
-                    ),
-                  ),
-                ),
+              _buildPositionedList(
+                primary,
+                cacheExtent: cacheExtent,
+                opacity: ReverseAnimation(opacity),
+                onNotification: (_) => _isTransitioning,
               ),
               if (_isTransitioning)
-                PostMountCallback(
-                  key: secondary.key,
-                  callback: startAnimationCallback,
-                  child: FadeTransition(
-                    opacity: opacity,
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (_) => false,
-                      child: PositionedList(
-                        itemBuilder: widget.itemBuilder,
-                        separatorBuilder: widget.separatorBuilder,
-                        itemCount: widget.itemCount,
-                        itemPositionsNotifier: secondary.itemPositionsNotifier,
-                        positionedIndex: secondary.target,
-                        controller: secondary.scrollController,
-                        scrollDirection: widget.scrollDirection,
-                        reverse: widget.reverse,
-                        cacheExtent: cacheExtent,
-                        alignment: secondary.alignment,
-                        physics: widget.physics,
-                        shrinkWrap: widget.shrinkWrap,
-                        addSemanticIndexes: widget.addSemanticIndexes,
-                        semanticChildCount: widget.semanticChildCount,
-                        padding: widget.padding,
-                        addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
-                        addRepaintBoundaries: widget.addRepaintBoundaries,
-                      ),
-                    ),
-                  ),
+                _buildPositionedList(
+                  secondary,
+                  cacheExtent: cacheExtent,
+                  opacity: opacity,
+                  onNotification: (_) => false,
                 ),
             ],
           ),
@@ -494,6 +516,42 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       },
     );
   }
+
+  Widget _buildPositionedList(
+    _ListDisplayDetails details, {
+    required double cacheExtent,
+    required Animation<double> opacity,
+    required NotificationListenerCallback<ScrollNotification> onNotification,
+  }) =>
+      PostMountCallback(
+        key: details.key,
+        callback: startAnimationCallback,
+        child: FadeTransition(
+          opacity: opacity,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: onNotification,
+            child: PositionedList(
+              itemBuilder: widget.itemBuilder,
+              separatorBuilder: widget.separatorBuilder,
+              itemCount: widget.itemCount,
+              positionedIndex: details.target,
+              controller: details.scrollController,
+              itemPositionsNotifier: details.itemPositionsNotifier,
+              scrollDirection: widget.scrollDirection,
+              reverse: widget.reverse,
+              cacheExtent: cacheExtent,
+              alignment: details.alignment,
+              physics: widget.physics,
+              shrinkWrap: widget.shrinkWrap,
+              addSemanticIndexes: widget.addSemanticIndexes,
+              semanticChildCount: widget.semanticChildCount,
+              padding: widget.padding,
+              addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
+              addRepaintBoundaries: widget.addRepaintBoundaries,
+            ),
+          ),
+        ),
+      );
 
   double _cacheExtent(BoxConstraints constraints) => max(
         (widget.scrollDirection == Axis.vertical
@@ -507,6 +565,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       widget.itemCount == 0 ? 0 : index.clamp(0, widget.itemCount - 1);
 
   void _jumpTo({required int index, required double alignment}) {
+    _latestRequest++;
     _stopScroll(canceled: true);
     index = _clampIndex(index);
     setState(() {
@@ -523,22 +582,23 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
+    final request = ++_latestRequest;
     if (_isTransitioning) {
-      final scrollCompleter = Completer<void>();
       _stopScroll(canceled: true);
-      SchedulerBinding.instance.addPostFrameCallback((_) async {
-        await _startScroll(
+      await _startAfterFrame(
+        request,
+        () => _startScroll(
+          request: request,
           index: index,
           alignment: alignment,
           duration: duration,
           curve: curve,
           opacityAnimationWeights: opacityAnimationWeights,
-        );
-        scrollCompleter.complete();
-      });
-      await scrollCompleter.future;
+        ),
+      );
     } else {
       await _startScroll(
+        request: request,
         index: index,
         alignment: alignment,
         duration: duration,
@@ -556,6 +616,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   }
 
   Future<void> _startScroll({
+    required int request,
     required int index,
     required double alignment,
     required Duration duration,
@@ -586,12 +647,29 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
           duration: duration,
           curve: curve);
     } else {
+      if (_secondaryBuilt) {
+        // The secondary list is gone from the tree only after the next frame;
+        // until then its element would be kept instead of mounted, and the
+        // cross-fade would never start.
+        await _startAfterFrame(
+          request,
+          () => _startScroll(
+            request: request,
+            index: index,
+            alignment: alignment,
+            duration: duration,
+            curve: curve,
+            opacityAnimationWeights: opacityAnimationWeights,
+          ),
+        );
+        return;
+      }
       final scrollAmount = _screenScrollCount *
           primary.scrollController.position.viewportDimension;
-      final startCompleter = Completer<void>();
-      final endCompleter = Completer<void>();
+      final farScroll = _farScroll = _FarScroll();
       startAnimationCallback = () {
         SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!identical(_farScroll, farScroll) || farScroll.isStarted) return;
           startAnimationCallback = () {};
           _animationController?.dispose();
           final animationController =
@@ -604,28 +682,52 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
                       primary.scrollController.position.viewportDimension -
                   alignment *
                       secondary.scrollController.position.viewportDimension));
+          // Scroll notifications reach ancestors synchronously, and a listener
+          // there may already have stopped this scroll with a newer call.
+          if (!identical(_farScroll, farScroll)) return;
 
-          startCompleter.complete(primary.scrollController.animateTo(
+          final primaryScroll = primary.scrollController.animateTo(
               primary.scrollController.offset + direction * scrollAmount,
               duration: duration,
-              curve: curve));
-          endCompleter.complete(secondary.scrollController
-              .animateTo(0, duration: duration, curve: curve));
+              curve: curve);
+          final secondaryScroll = secondary.scrollController
+              .animateTo(0, duration: duration, curve: curve);
+          farScroll.complete(primaryScroll, secondaryScroll);
         });
       };
       setState(() {
-        // TODO: _startScroll can be re-entrant, which invalidates this assert.
-        // assert(!_isTransitioning);
         secondary.target = index;
         secondary.alignment = alignment;
         _isTransitioning = true;
       });
-      await Future.wait<void>([startCompleter.future, endCompleter.future]);
+      await Future.wait<void>([farScroll.start.future, farScroll.end.future]);
+      // A newer call or the removal of the list has already stopped this
+      // scroll, and may have started another one.
+      if (!identical(_farScroll, farScroll)) return;
+      _farScroll = null;
       _stopScroll();
     }
   }
 
+  // Runs [start] after the next frame, unless the list is gone or a newer
+  // jumpTo or scrollTo has replaced [request] by then.
+  Future<void> _startAfterFrame(int request, Future<void> Function() start) {
+    final done = Completer<void>();
+    SchedulerBinding.instance.addPostFrameCallback((_) async {
+      if (mounted && request == _latestRequest) await start();
+      done.complete();
+    });
+    return done.future;
+  }
+
   void _stopScroll({bool canceled = false}) {
+    if (canceled) {
+      // A far scroll stopped before its cross-fade started has no animation
+      // that would complete its future.
+      _farScroll?.complete();
+      _farScroll = null;
+      startAnimationCallback = () {};
+    }
     if (!_isTransitioning) {
       return;
     }
@@ -701,6 +803,19 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         (widget.scrollOffsetNotifier?.recordProgrammaticScrolls ?? false)) {
       widget.scrollOffsetNotifier?.changeController.add(offsetChange);
     }
+  }
+}
+
+// The far scroll whose cross-fade the list runs or is about to start.
+class _FarScroll {
+  final start = Completer<void>();
+  final end = Completer<void>();
+
+  bool get isStarted => start.isCompleted;
+
+  void complete([Future<void>? primaryScroll, Future<void>? secondaryScroll]) {
+    if (!start.isCompleted) start.complete(primaryScroll);
+    if (!end.isCompleted) end.complete(secondaryScroll);
   }
 }
 
