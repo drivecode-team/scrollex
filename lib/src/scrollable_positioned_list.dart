@@ -265,6 +265,11 @@ class ItemScrollController {
   ///
   /// See [TweenSequenceItem.weight] for more info.
   ///
+  /// The returned future completes when the scroll ends, when it is
+  /// interrupted (by a touch, [jumpTo] or a newer [scrollTo]) or when the list
+  /// is removed. It never completes with an error. When calls overlap, the
+  /// latest one decides where the list stops.
+  ///
   /// Throws a [StateError] if [isAttached] is false.
   Future<void> scrollTo({
     required int index,
@@ -398,6 +403,17 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   bool _isTransitioning = false;
 
+  // Whether the last build included the secondary list. While its element is
+  // in the tree, a new far scroll cannot start: the element is kept, so its
+  // PostMountCallback does not run again.
+  bool _secondaryBuilt = false;
+
+  // Incremented by every jumpTo and scrollTo, so that a scroll started after
+  // a frame can tell whether a newer call replaced it.
+  int _latestRequest = 0;
+
+  _FarScroll? _farScroll;
+
   AnimationController? _animationController;
 
   double previousOffset = 0;
@@ -439,6 +455,8 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
 
   @override
   void dispose() {
+    _farScroll?.complete();
+    _farScroll = null;
     for (final details in [primary, secondary]) {
       details.itemPositionsNotifier.itemPositions
           .removeListener(_updatePositions);
@@ -474,6 +492,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     return LayoutBuilder(
       builder: (context, constraints) {
         final cacheExtent = _cacheExtent(constraints);
+        _secondaryBuilt = _isTransitioning;
         return Listener(
           onPointerDown: (_) => _stopScroll(canceled: true),
           child: Stack(
@@ -546,6 +565,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       widget.itemCount == 0 ? 0 : index.clamp(0, widget.itemCount - 1);
 
   void _jumpTo({required int index, required double alignment}) {
+    _latestRequest++;
     _stopScroll(canceled: true);
     index = _clampIndex(index);
     setState(() {
@@ -562,22 +582,23 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     Curve curve = Curves.linear,
     required List<double> opacityAnimationWeights,
   }) async {
+    final request = ++_latestRequest;
     if (_isTransitioning) {
-      final scrollCompleter = Completer<void>();
       _stopScroll(canceled: true);
-      SchedulerBinding.instance.addPostFrameCallback((_) async {
-        await _startScroll(
+      await _startAfterFrame(
+        request,
+        () => _startScroll(
+          request: request,
           index: index,
           alignment: alignment,
           duration: duration,
           curve: curve,
           opacityAnimationWeights: opacityAnimationWeights,
-        );
-        scrollCompleter.complete();
-      });
-      await scrollCompleter.future;
+        ),
+      );
     } else {
       await _startScroll(
+        request: request,
         index: index,
         alignment: alignment,
         duration: duration,
@@ -595,6 +616,7 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   }
 
   Future<void> _startScroll({
+    required int request,
     required int index,
     required double alignment,
     required Duration duration,
@@ -625,12 +647,29 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
           duration: duration,
           curve: curve);
     } else {
+      if (_secondaryBuilt) {
+        // The secondary list is gone from the tree only after the next frame;
+        // until then its element would be kept instead of mounted, and the
+        // cross-fade would never start.
+        await _startAfterFrame(
+          request,
+          () => _startScroll(
+            request: request,
+            index: index,
+            alignment: alignment,
+            duration: duration,
+            curve: curve,
+            opacityAnimationWeights: opacityAnimationWeights,
+          ),
+        );
+        return;
+      }
       final scrollAmount = _screenScrollCount *
           primary.scrollController.position.viewportDimension;
-      final startCompleter = Completer<void>();
-      final endCompleter = Completer<void>();
+      final farScroll = _farScroll = _FarScroll();
       startAnimationCallback = () {
         SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!identical(_farScroll, farScroll) || farScroll.isStarted) return;
           startAnimationCallback = () {};
           _animationController?.dispose();
           final animationController =
@@ -644,27 +683,47 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
                   alignment *
                       secondary.scrollController.position.viewportDimension));
 
-          startCompleter.complete(primary.scrollController.animateTo(
+          farScroll.start.complete(primary.scrollController.animateTo(
               primary.scrollController.offset + direction * scrollAmount,
               duration: duration,
               curve: curve));
-          endCompleter.complete(secondary.scrollController
+          farScroll.end.complete(secondary.scrollController
               .animateTo(0, duration: duration, curve: curve));
         });
       };
       setState(() {
-        // TODO: _startScroll can be re-entrant, which invalidates this assert.
-        // assert(!_isTransitioning);
         secondary.target = index;
         secondary.alignment = alignment;
         _isTransitioning = true;
       });
-      await Future.wait<void>([startCompleter.future, endCompleter.future]);
+      await Future.wait<void>([farScroll.start.future, farScroll.end.future]);
+      // A newer call or the removal of the list has already stopped this
+      // scroll, and may have started another one.
+      if (!identical(_farScroll, farScroll)) return;
+      _farScroll = null;
       _stopScroll();
     }
   }
 
+  // Runs [start] after the next frame, unless the list is gone or a newer
+  // jumpTo or scrollTo has replaced [request] by then.
+  Future<void> _startAfterFrame(int request, Future<void> Function() start) {
+    final done = Completer<void>();
+    SchedulerBinding.instance.addPostFrameCallback((_) async {
+      if (mounted && request == _latestRequest) await start();
+      done.complete();
+    });
+    return done.future;
+  }
+
   void _stopScroll({bool canceled = false}) {
+    if (canceled) {
+      // A far scroll stopped before its cross-fade started has no animation
+      // that would complete its future.
+      _farScroll?.complete();
+      _farScroll = null;
+      startAnimationCallback = () {};
+    }
     if (!_isTransitioning) {
       return;
     }
@@ -740,6 +799,19 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         (widget.scrollOffsetNotifier?.recordProgrammaticScrolls ?? false)) {
       widget.scrollOffsetNotifier?.changeController.add(offsetChange);
     }
+  }
+}
+
+// The far scroll whose cross-fade the list runs or is about to start.
+class _FarScroll {
+  final start = Completer<void>();
+  final end = Completer<void>();
+
+  bool get isStarted => start.isCompleted;
+
+  void complete() {
+    if (!start.isCompleted) start.complete();
+    if (!end.isCompleted) end.complete();
   }
 }
 
