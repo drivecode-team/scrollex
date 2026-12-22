@@ -233,8 +233,10 @@ class ItemScrollController {
   /// An [index] outside the list is clamped to the nearest item: below 0 to
   /// the first item, past the end to the last one. On an empty list the target
   /// is 0.
+  ///
+  /// Throws a [StateError] if [isAttached] is false.
   void jumpTo({required int index, double alignment = 0}) {
-    _scrollableListState!._jumpTo(index: index, alignment: alignment);
+    _attachedState('jumpTo')._jumpTo(index: index, alignment: alignment);
   }
 
   /// Animate the list over [duration] using the given [curve] such that the
@@ -262,6 +264,8 @@ class ItemScrollController {
   /// [opacityAnimationWeights] to `[20, 20, 60]`.
   ///
   /// See [TweenSequenceItem.weight] for more info.
+  ///
+  /// Throws a [StateError] if [isAttached] is false.
   Future<void> scrollTo({
     required int index,
     double alignment = 0,
@@ -269,10 +273,10 @@ class ItemScrollController {
     Curve curve = Curves.linear,
     List<double> opacityAnimationWeights = const [40, 20, 40],
   }) {
-    assert(_scrollableListState != null);
+    final scrollableListState = _attachedState('scrollTo');
     assert(opacityAnimationWeights.length == 3);
     assert(duration > Duration.zero);
-    return _scrollableListState!._scrollTo(
+    return scrollableListState._scrollTo(
       index: index,
       alignment: alignment,
       duration: duration,
@@ -280,6 +284,19 @@ class ItemScrollController {
       opacityAnimationWeights: opacityAnimationWeights,
     );
   }
+
+  // A call made before the list is built, for example from a parent's
+  // initState (google/flutter.widgets#291), gets an error that says what to
+  // do instead of a null check failure.
+  _ScrollablePositionedListState _attachedState(String method) =>
+      _scrollableListState ??
+      (throw StateError(
+        'ItemScrollController.$method was called while no '
+        'ScrollablePositionedList uses this controller (isAttached is false). '
+        'Pass the controller to a mounted list and call $method after the '
+        'first frame, for example from a post-frame callback, or check '
+        'isAttached first.',
+      ));
 
   void _attach(_ScrollablePositionedListState scrollableListState) =>
       _attachedLists.attach(scrollableListState);
@@ -313,14 +330,22 @@ class ScrollOffsetController {
   ///
   /// Must only be called while this controller is attached, that is, passed as
   /// [ScrollablePositionedList.scrollOffsetController] to a mounted list.
+  /// Otherwise the returned future completes with a [StateError].
   Future<void> animateScroll(
       {required double offset,
       required Duration duration,
       Curve curve = Curves.linear}) async {
-    final currentPosition =
-        _scrollableListState!.primary.scrollController.offset;
+    final scrollableListState = _scrollableListState;
+    if (scrollableListState == null) {
+      throw StateError(
+        'ScrollOffsetController.animateScroll was called while no '
+        'ScrollablePositionedList uses this controller. Pass it as '
+        'scrollOffsetController to a mounted list first.',
+      );
+    }
+    final currentPosition = scrollableListState.primary.scrollController.offset;
     final newPosition = currentPosition + offset;
-    await _scrollableListState!.primary.scrollController.animateTo(
+    await scrollableListState.primary.scrollController.animateTo(
       newPosition,
       duration: duration,
       curve: curve,
