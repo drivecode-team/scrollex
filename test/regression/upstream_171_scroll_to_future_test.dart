@@ -596,15 +596,17 @@ void main() {
       required void Function(ItemScrollController controller) react,
       required List<Outcome> outcomes,
       required ItemPositionsListener positions,
+      int nth = 1,
     }) async {
       final controller = ItemScrollController();
       var armed = false;
+      var seen = 0;
       var reacted = false;
       await pumpList(
         tester,
         NotificationListener<T>(
           onNotification: (notification) {
-            if (armed && !reacted) {
+            if (armed && !reacted && ++seen == nth) {
               reacted = true;
               react(controller);
             }
@@ -680,6 +682,29 @@ void main() {
           react: (controller) => controller.jumpTo(index: 50),
           outcomes: outcomes,
           positions: positions,
+        );
+
+        expect(tester.takeException(), isNull);
+        expect([for (final outcome in outcomes) outcome.completed], [true]);
+        expectAtLeadingEdge(positions, 50);
+      },
+      variant: bothPhysics,
+    );
+
+    // The second start comes from the primary list's animateTo, after the
+    // cross-fade has begun but before its future is wired to the animations.
+    testWidgets(
+      'jumpTo on the second ScrollStartNotification: no error, the future '
+      'completes and the jump wins',
+      (tester) async {
+        final positions = ItemPositionsListener.create();
+        final outcomes = <Outcome>[];
+        await reactOnce<ScrollStartNotification>(
+          tester,
+          react: (controller) => controller.jumpTo(index: 50),
+          outcomes: outcomes,
+          positions: positions,
+          nth: 2,
         );
 
         expect(tester.takeException(), isNull);
