@@ -12,7 +12,7 @@ A Flutter list that jumps or scrolls to any item by its index and tells you whic
 
 ### 1.0.3
 
-- `ScrollOffsetListener` keeps reporting scroll changes after a `scrollTo` to an item far from the visible ones: see [Fixed in 1.0.3](#fixed-in-103).
+- `ScrollOffsetListener` keeps reporting after a `scrollTo` to an item far from the visible ones. If you use `recordProgrammaticScrolls: false`, read [Fixed in 1.0.3](#fixed-in-103).
 
 ### 1.0.2
 
@@ -67,7 +67,7 @@ Your app needs Dart 3.6 and Flutter 3.27 or later.
    import 'package:scrollex/scrollex.dart';
    ```
 
-The classes, constructor parameters and defaults are those of 0.3.8, so the rest of your code compiles unchanged. The list behaves as before, except for the bugs fixed in [1.0.0](#fixed-in-100), [1.0.1](#fixed-in-101), [1.0.2](#fixed-in-102) and [1.0.3](#fixed-in-103) and one change to `ScrollOffsetListener.changes`.
+The classes, constructor parameters and defaults are those of 0.3.8, so the rest of your code compiles unchanged. The list behaves as before, except for the fixes and the one change listed below.
 
 Files under `src/` are internal and can change in any release. If you imported `package:scrollable_positioned_list/src/...`, use the public classes instead.
 
@@ -106,7 +106,8 @@ The links lead to the issues reported against scrollable_positioned_list.
 
 ### Fixed in 1.0.3
 
-- **Offset listener after a far `scrollTo`.** After a `scrollTo` to an item far from the visible ones, `ScrollOffsetListener` reports the same deltas as in a list that started at that item. Before, it stopped reporting, also when the user scrolled the list, and after another such `scrollTo` it reported wrong deltas. With `recordProgrammaticScrolls: false` only the cross-fade to a far item is skipped, so after a far `scrollTo` you now also receive the deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearby item, as you already did before one.
+- **Offset listener after a far `scrollTo`.** `ScrollOffsetListener` keeps reporting after a `scrollTo` to an item far from the visible ones. Before, it stopped reporting, even when the user scrolled the list. After another such `scrollTo` it reported wrong deltas. On iOS, a far `scrollTo` to an item near the start or end can spring back; these deltas are now reported too, with either value of `recordProgrammaticScrolls`.
+- **`recordProgrammaticScrolls: false`.** This setting skips only the cross-fade of a `scrollTo` to a far item, by default one more than about two screens away. The deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearer item are reported. After a far `scrollTo` the bug hid them; now you receive them. Check code that treats every delta as a scroll by the user.
 
 ## Usage
 

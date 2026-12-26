@@ -1,7 +1,8 @@
 ## 1.0.3 – 2026-12-28
 
 ### Fixed
-- `ScrollOffsetListener` keeps reporting after a `scrollTo` to an item far from the visible ones. Before, it stopped reporting, also when the user scrolled the list, and after another such `scrollTo` it reported wrong deltas. With `recordProgrammaticScrolls: false` only the cross-fade to a far item is skipped, so after a far `scrollTo` you now also receive the deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearby item, as you already did before one. Thanks to the fix proposed in [google/flutter.widgets#496](https://github.com/google/flutter.widgets/pull/496) (ankitkapoor2493).
+- `ScrollOffsetListener` keeps reporting after a `scrollTo` to an item far from the visible ones. Before, it stopped reporting, even when the user scrolled the list. After another such `scrollTo` it reported wrong deltas. On iOS, a far `scrollTo` to an item near the start or end can spring back; these deltas are now reported too, with either value of `recordProgrammaticScrolls`. Thanks to the fix proposed in [google/flutter.widgets#496](https://github.com/google/flutter.widgets/pull/496) (ankitkapoor2493).
+- If you use `recordProgrammaticScrolls: false`, check code that treats every delta as a scroll by the user. This setting skips only the cross-fade of a `scrollTo` to a far item. After one, you now also receive the deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearby item, which the bug hid.
 
 ## 1.0.2 – 2026-12-22
 
