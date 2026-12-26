@@ -107,7 +107,7 @@ The links lead to the issues reported against scrollable_positioned_list.
 ### Fixed in 1.0.3
 
 - **Offset listener after a far `scrollTo`.** `ScrollOffsetListener` keeps reporting after a `scrollTo` to an item far from the visible ones. Before, it stopped reporting, even when the user scrolled the list. After another such `scrollTo` it reported wrong deltas. On iOS and macOS, a far `scrollTo` to an item near the start or end can spring back. The deltas of that movement are now reported too, with either value of `recordProgrammaticScrolls`.
-- **`recordProgrammaticScrolls: false`.** This setting skips only the cross-fade of a `scrollTo` to a far item, by default one more than about two screens away. The deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearer item are reported. After a far `scrollTo` the bug hid them; now you receive them. Check code that treats every delta as a scroll by the user.
+- **`recordProgrammaticScrolls: false`.** This setting skips only the cross-fade of a `scrollTo` to a far item, by default one more than about two screens away. The deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearer item are reported. After a far `scrollTo` the bug hid them; now you receive them. Check code that treats every delta as a scroll by the user: a delta does not say whether the user or your code moved the list.
 
 ## Usage
 

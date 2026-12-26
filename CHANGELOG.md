@@ -1,4 +1,4 @@
-## 1.0.3 – 2026-12-28
+## 1.0.3 – 2026-12-26
 
 ### Fixed
 - `ScrollOffsetListener` keeps reporting after a `scrollTo` to an item far from the visible ones. Before, it stopped reporting, even when the user scrolled the list. After another such `scrollTo` it reported wrong deltas. On iOS and macOS, a far `scrollTo` to an item near the start or end can spring back. The deltas of that movement are now reported too, with either value of `recordProgrammaticScrolls`. Thanks to the fix proposed in [google/flutter.widgets#496](https://github.com/google/flutter.widgets/pull/496) (ankitkapoor2493).
