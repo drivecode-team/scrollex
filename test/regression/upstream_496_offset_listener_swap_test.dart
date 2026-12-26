@@ -11,6 +11,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +64,21 @@ Matcher _closeToAll(List<double> expected) => pairwiseCompare<double, double>(
     );
 
 Finder get _list => find.byType(ScrollablePositionedList);
+
+// Fails the build of the lists, so that an ErrorWidget replaces their
+// scrollables.
+class _FailingPadding extends EdgeInsets {
+  const _FailingPadding() : super.all(0);
+
+  @override
+  EdgeInsets copyWith({
+    double? left,
+    double? top,
+    double? right,
+    double? bottom,
+  }) =>
+      throw StateError('padding');
+}
 
 void main() {
   Future<void> settle(WidgetTester tester) => pumpFor(tester, frame: _frame);
@@ -301,6 +317,78 @@ void main() {
               reason: 'deltas: ${recorder.deltas}');
         }, variant: bothPhysics);
       });
+
+      for (final (edge, first, index, alignment, springBack) in [
+        ('end', 0, defaultItemCount - 1, 0.0, -360.0),
+        ('start', 300, 0, 0.5, 200.0),
+      ]) {
+        testWidgets(
+            'the iOS spring-back after a far scrollTo past the $edge of the '
+            'list is reported', (tester) async {
+          await pumpRecordedList(tester);
+          controller.jumpTo(index: first);
+          await tester.pump();
+
+          unawaited(
+            controller.scrollTo(
+              index: index,
+              alignment: alignment,
+              duration: scrollDuration,
+            ),
+          );
+          await tester.pump();
+          await tester.pump();
+          expect(builtLists(tester), 2, reason: 'cross-fade running');
+          await pumpFrames(tester, _framesPerScroll);
+          recorder.take();
+          await settle(tester);
+          expect(builtLists(tester), 1, reason: 'cross-fade ended');
+
+          if (defaultTargetPlatform == TargetPlatform.iOS) {
+            expect(recorder.sum, moreOrLessEquals(springBack, epsilon: 0.01));
+          } else {
+            expect(recorder.deltas, isEmpty);
+          }
+        }, variant: bothPhysics);
+      }
+
+      testWidgets(
+          'a drag is reported after a build error that ended a late cross-fade',
+          (tester) async {
+        Widget build({EdgeInsets? padding}) => ScrollablePositionedList.builder(
+              itemCount: defaultItemCount,
+              itemBuilder: (context, index) =>
+                  SizedBox(height: itemExtent, child: Text('Item $index')),
+              itemScrollController: controller,
+              scrollOffsetListener: recorder.listener,
+              padding: padding,
+            );
+        controller = ItemScrollController();
+        recorder = _Recorder(recordProgrammaticScrolls: record);
+        await pumpList(tester, build());
+        final scroll = Outcome(
+          controller.scrollTo(index: _farIndex, duration: scrollDuration),
+        );
+        await tester.pump();
+        await tester.pump();
+        await pumpFrames(tester, _framesAfterSwap);
+
+        await tester.pumpWidget(host(build(padding: const _FailingPadding())));
+        expect(tester.takeException(), isNotNull);
+        await tester.pumpWidget(host(build()));
+        await settle(tester);
+
+        expect(scroll.error, isNull);
+        expect(scroll.completed, isTrue);
+        expect(builtLists(tester), 1);
+        recorder.take();
+        final item = find.text('Item ${_farIndex + 5}');
+        final before = tester.getTopLeft(item).dy;
+        await dragBy(tester, 100);
+        final moved = before - tester.getTopLeft(item).dy;
+        expect(moved, greaterThan(50), reason: 'the drag moved the list');
+        expect(recorder.sum, moreOrLessEquals(moved, epsilon: 0.01));
+      }, variant: bothPhysics);
 
       group('a list that got there with a far scrollTo reports', () {
         // The deltas of [action] on a list that shows [index], either from

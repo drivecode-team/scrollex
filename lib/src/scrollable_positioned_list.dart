@@ -759,8 +759,11 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     secondary = oldPrimary;
     primary.scrollController.addListener(_reportScrollOffsetChange);
     // The offsets of the two lists are unrelated, so the next delta must not
-    // compare them.
-    previousOffset = primary.scrollController.offset;
+    // compare them. After a build error the new primary list can have no scroll
+    // position; the next one starts at 0.
+    previousOffset = primary.scrollController.hasClients
+        ? primary.scrollController.offset
+        : 0;
   }
 
   Animatable<double> _opacityAnimation(List<double> opacityAnimationWeights) {
