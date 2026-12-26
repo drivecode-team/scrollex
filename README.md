@@ -10,6 +10,10 @@ A Flutter list that jumps or scrolls to any item by its index and tells you whic
 
 ## What's New
 
+### 1.0.3
+
+- `ScrollOffsetListener` keeps reporting scroll changes after a `scrollTo` to an item far from the visible ones: see [Fixed in 1.0.3](#fixed-in-103).
+
 ### 1.0.2
 
 - `await scrollTo(...)` always finishes, also after a touch, a `jumpTo` or another `scrollTo`, or when the list is removed. When `scrollTo` calls overlap, the latest one decides where the list stops: see [Fixed in 1.0.2](#fixed-in-102).
@@ -35,7 +39,7 @@ See the [CHANGELOG](CHANGELOG.md) for the full list.
 
 ```yaml
 dependencies:
-  scrollex: ^1.0.2
+  scrollex: ^1.0.3
 ```
 
 ```dart
@@ -51,7 +55,7 @@ Your app needs Dart 3.6 and Flutter 3.27 or later.
    ```yaml
    dependencies:
      # was: scrollable_positioned_list: ^0.3.8
-     scrollex: ^1.0.2
+     scrollex: ^1.0.3
    ```
 
 2. Replace the import with either of these. Both export the same classes.
@@ -63,7 +67,7 @@ Your app needs Dart 3.6 and Flutter 3.27 or later.
    import 'package:scrollex/scrollex.dart';
    ```
 
-The classes, constructor parameters and defaults are those of 0.3.8, so the rest of your code compiles unchanged. The list behaves as before, except for the bugs fixed in [1.0.0](#fixed-in-100), [1.0.1](#fixed-in-101) and [1.0.2](#fixed-in-102) and one change to `ScrollOffsetListener.changes`.
+The classes, constructor parameters and defaults are those of 0.3.8, so the rest of your code compiles unchanged. The list behaves as before, except for the bugs fixed in [1.0.0](#fixed-in-100), [1.0.1](#fixed-in-101), [1.0.2](#fixed-in-102) and [1.0.3](#fixed-in-103) and one change to `ScrollOffsetListener.changes`.
 
 Files under `src/` are internal and can change in any release. If you imported `package:scrollable_positioned_list/src/...`, use the public classes instead.
 
@@ -99,6 +103,10 @@ The links lead to the issues reported against scrollable_positioned_list.
 - **The latest call wins.** When `scrollTo` calls overlap, the latest one decides where the list stops. Before, the list could stop at an earlier target. A list removed in the frame after a `scrollTo` that interrupted another one no longer throws ([#70](https://github.com/google/flutter.widgets/issues/70)).
 - **One controller, two lists.** A controller passed to a new list while the old list is still mounted drives the new list, and drives the old one again when the new one leaves. This covers an `Overlay`, an `AnimatedSwitcher`, a `Navigator` push and pop, a keyed swap, and lists inside the items of another list. Before, debug builds failed the `'_scrollableListState == null'` assertion and release builds detached the controller without a warning ([#288](https://github.com/google/flutter.widgets/issues/288)). A `ScrollOffsetController` passed to the list on a rebuild is now attached to it.
 - **Controller without a list.** `jumpTo` and `scrollTo` called while `isAttached` is false throw a `StateError` that names `isAttached`, instead of a null check error or an assertion. `ScrollOffsetController.animateScroll` without a list returns a future that completes with a `StateError`. To start at an item, set `initialScrollIndex`. To move later, call `jumpTo` after the first frame, for example from a post-frame callback, not from `initState` ([#291](https://github.com/google/flutter.widgets/issues/291), [#408](https://github.com/google/flutter.widgets/issues/408)).
+
+### Fixed in 1.0.3
+
+- **Offset listener after a far `scrollTo`.** After a `scrollTo` to an item far from the visible ones, `ScrollOffsetListener` reports the same deltas as in a list that started at that item. Before, it stopped reporting, also when the user scrolled the list, and after another such `scrollTo` it reported wrong deltas. With `recordProgrammaticScrolls: false` only the cross-fade to a far item is skipped, so after a far `scrollTo` you now also receive the deltas of `animateScroll`, `jumpTo` and a `scrollTo` to a nearby item, as you already did before one.
 
 ## Usage
 
@@ -186,11 +194,10 @@ scrollOffsetController.animateScroll(
 
 ## Known issues
 
-These bugs come from scrollable_positioned_list 0.3.8 and are still in 1.0.2. Fixes are planned in upcoming patch releases, except where noted.
+These bugs come from scrollable_positioned_list 0.3.8 and are still in 1.0.3. Fixes are planned in upcoming patch releases, except where noted.
 
 - **No `dispose` for your listeners.** `ItemPositionsListener` has no `dispose` method, so widget tests with leak tracking turned on report each one you create. `ScrollOffsetListener` has no `dispose` either. The list itself disposes everything it creates. A `dispose` method is new API, so it is planned for a minor release.
 - **`jumpTo` then `scrollTo` in one frame.** If `scrollTo` follows `jumpTo` in the same frame and targets an item that was visible before the jump, the list can stop at the wrong item. Until this is fixed, put `await WidgetsBinding.instance.endOfFrame;` between the two calls.
-- **Offset listener after a far `scrollTo`.** After a `scrollTo` to an item far from the visible ones, `ScrollOffsetListener` stops reporting changes and later reports wrong deltas.
 - **Bounce.** The list can spring back near its end: after a repeated `jumpTo`, after adding items and jumping to them, on the first build of a short list with `initialScrollIndex`, and after `scrollTo` on iOS ([#276](https://github.com/google/flutter.widgets/issues/276), [#103](https://github.com/google/flutter.widgets/issues/103), [#151](https://github.com/google/flutter.widgets/issues/151), [#296](https://github.com/google/flutter.widgets/issues/296), [#167](https://github.com/google/flutter.widgets/issues/167), [#249](https://github.com/google/flutter.widgets/issues/249), [#234](https://github.com/google/flutter.widgets/issues/234), [#376](https://github.com/google/flutter.widgets/issues/376), [#386](https://github.com/google/flutter.widgets/issues/386)).
 - **Right-to-left.** In a horizontal list with `TextDirection.rtl`, item positions, `scrollTo` and padding are wrong ([#192](https://github.com/google/flutter.widgets/issues/192), [#329](https://github.com/google/flutter.widgets/issues/329), [#527](https://github.com/google/flutter.widgets/issues/527)).
 - **`shrinkWrap` without bounds.** With `shrinkWrap: true` inside a parent that does not limit its size, such as another scroll view, and `initialScrollIndex` above 0, items are painted off screen or not built ([#418](https://github.com/google/flutter.widgets/issues/418), [#545](https://github.com/google/flutter.widgets/issues/545), [#52](https://github.com/google/flutter.widgets/issues/52)).
@@ -214,6 +221,7 @@ These follow from how the list is built. No fix is planned yet.
 - altynbek132: one helper that builds both lists of the cross-fade ([#486](https://github.com/google/flutter.widgets/pull/486))
 - ioprea: a controller taken by a new list before the old one leaves ([#317](https://github.com/google/flutter.widgets/pull/317))
 - hwkim1127: the null check error from a controller after the list is rebuilt ([#512](https://github.com/google/flutter.widgets/pull/512))
+- ankitkapoor2493: the offset listener after a `scrollTo` to a far item ([#496](https://github.com/google/flutter.widgets/pull/496))
 
 Found a bug? [Open an issue](https://github.com/drivecode-team/scrollex/issues).
 
