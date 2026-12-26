@@ -457,12 +457,10 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
   void dispose() {
     _farScroll?.complete();
     _farScroll = null;
+    primary.scrollController.removeListener(_reportScrollOffsetChange);
     for (final details in [primary, secondary]) {
       details.itemPositionsNotifier.itemPositions
           .removeListener(_updatePositions);
-      // The offset listener stays on the controller it was added to, which
-      // is the secondary's after the lists swap.
-      details.scrollController.removeListener(_reportScrollOffsetChange);
       details.dispose();
     }
     _animationController?.dispose();
@@ -746,14 +744,26 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         if (opacity.value >= 0.5) {
           // Secondary [ListView] is more visible than the primary; make it the
           // new primary.
-          var temp = primary;
-          primary = secondary;
-          secondary = temp;
+          _swapLists();
         }
         _isTransitioning = false;
         opacity.parent = const AlwaysStoppedAnimation<double>(0);
       });
     }
+  }
+
+  void _swapLists() {
+    primary.scrollController.removeListener(_reportScrollOffsetChange);
+    final oldPrimary = primary;
+    primary = secondary;
+    secondary = oldPrimary;
+    primary.scrollController.addListener(_reportScrollOffsetChange);
+    // The offsets of the two lists are unrelated, so the next delta must not
+    // compare them. After a build error the new primary list can have no scroll
+    // position; the next one starts at 0.
+    previousOffset = primary.scrollController.hasClients
+        ? primary.scrollController.offset
+        : 0;
   }
 
   Animatable<double> _opacityAnimation(List<double> opacityAnimationWeights) {
