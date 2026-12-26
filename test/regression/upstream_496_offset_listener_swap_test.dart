@@ -28,6 +28,13 @@ const _farIndex = 100;
 const _framesBeforeSwap = 2;
 const _framesAfterSwap = 8;
 
+// macOS bounces with a different spring than iOS.
+const _springBackPlatforms = TargetPlatformVariant({
+  TargetPlatform.iOS,
+  TargetPlatform.macOS,
+  TargetPlatform.android,
+});
+
 class _Recorder {
   _Recorder({bool recordProgrammaticScrolls = true})
       : listener = ScrollOffsetListener.create(
@@ -62,6 +69,11 @@ Matcher _closeToAll(List<double> expected) => pairwiseCompare<double, double>(
       (expected, actual) => (expected - actual).abs() < 0.01,
       'within 0.01 of',
     );
+
+// One delta per frame: a zero or doubled delta means that the secondary list
+// is reported as well.
+Matcher _evenDeltas(double total) =>
+    _closeToAll(List.filled(_framesPerScroll, total / _framesPerScroll));
 
 Finder get _list => find.byType(ScrollablePositionedList);
 
@@ -167,6 +179,7 @@ void main() {
   for (final record in [true, false]) {
     group('recordProgrammaticScrolls: $record,', () {
       late ItemScrollController controller;
+      late ScrollOffsetController offsetController;
       late ItemPositionsListener positions;
       late _Recorder recorder;
 
@@ -175,12 +188,14 @@ void main() {
         ListLayout layout = ListLayout.standard,
       }) async {
         controller = ItemScrollController();
+        offsetController = ScrollOffsetController();
         positions = ItemPositionsListener.create();
         recorder = _Recorder(recordProgrammaticScrolls: record);
         await pumpList(
           tester,
           layout.build(
             itemScrollController: controller,
+            scrollOffsetController: offsetController,
             itemPositionsListener: positions,
             scrollOffsetListener: recorder.listener,
           ),
@@ -318,12 +333,65 @@ void main() {
         }, variant: bothPhysics);
       });
 
+      for (final swapped in [false, true]) {
+        final state = swapped ? 'after' : 'without';
+
+        testWidgets('a near scrollTo is reported $state a far scrollTo',
+            (tester) async {
+          await pumpRecordedList(tester);
+          if (swapped) await farScroll(tester, controller);
+          recorder.take();
+          final first = swapped ? _farIndex : 0;
+
+          unawaited(
+            controller.scrollTo(index: first + 5, duration: scrollDuration),
+          );
+          await settle(tester);
+
+          expect(recorder.deltas, _evenDeltas(5 * itemExtent));
+        }, variant: bothPhysics);
+
+        testWidgets('an animateScroll is reported $state a far scrollTo',
+            (tester) async {
+          await pumpRecordedList(tester);
+          if (swapped) await farScroll(tester, controller);
+          recorder.take();
+
+          unawaited(
+            offsetController.animateScroll(
+                offset: 80, duration: scrollDuration),
+          );
+          await settle(tester);
+
+          expect(recorder.deltas, _evenDeltas(80));
+        }, variant: bothPhysics);
+
+        testWidgets(
+            'the reset of the scroll offset by a jumpTo is reported $state a '
+            'far scrollTo', (tester) async {
+          await pumpRecordedList(tester);
+          if (swapped) await farScroll(tester, controller);
+          recorder.take();
+          await dragBy(tester, 100);
+          final dragged = _sum(recorder.take());
+          expect(dragged, greaterThan(50));
+
+          controller.jumpTo(index: 200);
+          await settle(tester);
+          expect(recorder.take(), _closeToAll([-dragged]));
+
+          controller.jumpTo(index: 210);
+          await settle(tester);
+          expect(recorder.deltas, isEmpty, reason: 'the offset was already 0');
+        }, variant: bothPhysics);
+      }
+
       for (final (edge, first, index, alignment, springBack) in [
         ('end', 0, defaultItemCount - 1, 0.0, -360.0),
         ('start', 300, 0, 0.5, 200.0),
       ]) {
         testWidgets(
-            'the iOS spring-back after a far scrollTo past the $edge of the '
+            'the spring-back after a far scrollTo past the $edge of the '
             'list is reported', (tester) async {
           await pumpRecordedList(tester);
           controller.jumpTo(index: first);
@@ -344,12 +412,12 @@ void main() {
           await settle(tester);
           expect(builtLists(tester), 1, reason: 'cross-fade ended');
 
-          if (defaultTargetPlatform == TargetPlatform.iOS) {
-            expect(recorder.sum, moreOrLessEquals(springBack, epsilon: 0.01));
-          } else {
+          if (defaultTargetPlatform == TargetPlatform.android) {
             expect(recorder.deltas, isEmpty);
+          } else {
+            expect(recorder.sum, moreOrLessEquals(springBack, epsilon: 0.01));
           }
-        }, variant: bothPhysics);
+        }, variant: _springBackPlatforms);
       }
 
       testWidgets(
@@ -601,35 +669,26 @@ void main() {
 
   group('recordProgrammaticScrolls: true reports', () {
     late ItemScrollController controller;
-    late ScrollOffsetController offsetController;
     late _Recorder recorder;
 
     Future<void> pumpRecordedList(WidgetTester tester) async {
       controller = ItemScrollController();
-      offsetController = ScrollOffsetController();
       recorder = _Recorder();
       await pumpList(
         tester,
         list(
           itemScrollController: controller,
-          scrollOffsetController: offsetController,
           scrollOffsetListener: recorder.listener,
         ),
       );
     }
-
-    // One delta per frame: a zero or doubled delta means that the secondary
-    // list is reported as well.
-    Matcher evenDeltas(double total) => _closeToAll(
-          List.filled(_framesPerScroll, total / _framesPerScroll),
-        );
 
     testWidgets('the primary list only during a cross-fade', (tester) async {
       await pumpRecordedList(tester);
 
       await farScroll(tester, controller);
 
-      expect(recorder.deltas, evenDeltas(2 * screenSize.height));
+      expect(recorder.deltas, _evenDeltas(2 * screenSize.height));
     }, variant: bothPhysics);
 
     testWidgets('two viewports for every far scrollTo in a row',
@@ -638,7 +697,7 @@ void main() {
 
       for (final (index, sign) in [(100, 1), (300, 1), (50, -1), (200, 1)]) {
         await farScroll(tester, controller, index: index);
-        expect(recorder.take(), evenDeltas(sign * 2 * screenSize.height),
+        expect(recorder.take(), _evenDeltas(sign * 2 * screenSize.height),
             reason: 'scrollTo($index)');
       }
     }, variant: bothPhysics);
@@ -652,58 +711,8 @@ void main() {
 
       await farScroll(tester, controller, index: 300);
 
-      expect(recorder.deltas, evenDeltas(2 * screenSize.height));
+      expect(recorder.deltas, _evenDeltas(2 * screenSize.height));
     }, variant: bothPhysics);
-
-    for (final swapped in [false, true]) {
-      final state = swapped ? 'after' : 'without';
-
-      testWidgets('a near scrollTo $state a far scrollTo', (tester) async {
-        await pumpRecordedList(tester);
-        if (swapped) await farScroll(tester, controller);
-        recorder.take();
-        final first = swapped ? _farIndex : 0;
-
-        unawaited(
-          controller.scrollTo(index: first + 5, duration: scrollDuration),
-        );
-        await settle(tester);
-
-        expect(recorder.deltas, evenDeltas(5 * itemExtent));
-      }, variant: bothPhysics);
-
-      testWidgets('an animateScroll $state a far scrollTo', (tester) async {
-        await pumpRecordedList(tester);
-        if (swapped) await farScroll(tester, controller);
-        recorder.take();
-
-        unawaited(
-          offsetController.animateScroll(offset: 80, duration: scrollDuration),
-        );
-        await settle(tester);
-
-        expect(recorder.deltas, evenDeltas(80));
-      }, variant: bothPhysics);
-
-      testWidgets(
-          'the reset of the scroll offset by a jumpTo $state a far scrollTo',
-          (tester) async {
-        await pumpRecordedList(tester);
-        if (swapped) await farScroll(tester, controller);
-        recorder.take();
-        await dragBy(tester, 100);
-        final dragged = _sum(recorder.take());
-        expect(dragged, greaterThan(50));
-
-        controller.jumpTo(index: 200);
-        await settle(tester);
-        expect(recorder.take(), _closeToAll([-dragged]));
-
-        controller.jumpTo(index: 210);
-        await settle(tester);
-        expect(recorder.deltas, isEmpty, reason: 'the offset was already 0');
-      }, variant: bothPhysics);
-    }
   });
 
   testWidgets(
